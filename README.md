@@ -1,27 +1,3 @@
-# Set up Gauntlet Verify
-
-```text
-Set up Gauntlet Verify from https://github.com/EauDoon/gauntlet-verify.
-Read .claude/skills/gauntlet-verify/SKILL.md as source material. If you
-can't read it, ask me for the file. Skip repo commands and examples
-during setup.
-
-Inspect your workspace for supported skill formats and save locations,
-fresh reviewer sessions, source access, and a lasting place for the log.
-Adapt the Claude instructions to the capabilities you actually have.
-
-Keep both modes, blind judging in both orders, the six claim checks,
-evidence labels, and the run log. Keep the spending limit and stop rules.
-Only I can authorize a higher limit. Park unattended work for my decision.
-Without isolated reviewers, offer a self-check and say independent review
-did not run. Identify any other checks your tools cannot complete.
-
-Ask only for missing decisions, such as where to save it if the location
-is unclear. Save the adapted skill and check that you can read it back.
-Report the exact location and any limits. If you cannot save it, return
-the adapted instructions labeled as an unsaved draft.
-```
-
 <div align="center">
 
 <img src="assets/banner.svg" alt="gauntlet-verify, an LLM skill: build to a shipped bar, and verify claims with agents that never saw your reasoning. One beam runs a gauntlet of rings into a glass prism and splits into verified, reported and unverified rays." width="100%">
@@ -52,7 +28,31 @@ the adapted instructions labeled as an unsaved draft.
 
 ## Quick start
 
-Paste the setup prompt above into the AI assistant where you want to use the skill. Once it is ready, bring it one of these jobs.
+Paste this prompt into the AI assistant where you want to use the skill.
+
+```text
+Set up Gauntlet Verify from https://github.com/EauDoon/gauntlet-verify.
+Read .claude/skills/gauntlet-verify/SKILL.md as source material. If you
+can't read it, ask me for the file. Skip repo commands and examples
+during setup.
+
+Inspect your workspace for supported skill formats and save locations,
+fresh reviewer sessions, source access, and a lasting place for the log.
+Adapt the Claude instructions to the capabilities you actually have.
+
+Keep both modes, blind judging in both orders, the six claim checks,
+evidence labels, and the run log. Keep the spending limit and stop rules.
+Only I can authorize a higher limit. Park unattended work for my decision.
+Without isolated reviewers, offer a self-check and say independent review
+did not run. Identify any other checks your tools cannot complete.
+
+Ask only for missing decisions, such as where to save it if the location
+is unclear. Save the adapted skill and check that you can read it back.
+Report the exact location and any limits. If you cannot save it, return
+the adapted instructions labeled as an unsaved draft.
+```
+
+Once it is ready, bring it one of these jobs.
 
 | When you have… | Try asking… |
 |---|---|
