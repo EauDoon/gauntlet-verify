@@ -49,11 +49,11 @@ If automatic selection is unavailable, show me how to invoke it by name.
   example. Identify the draft, the example it falls short of, and the one
   quality to match. Ask for any missing piece. Use a checklist if it
   already captures what good looks like.
-- Use verification mode when a decision or public statement depends on
-  several factual or technical claims, or errors in those claims could
-  cost money or reputation. Check them after research and before use.
-  If I explicitly ask to verify several claims, use light review unless
-  I choose another level.
+- Use verification mode when several factual or technical claims need
+  outside evidence and an error could affect money, reputation, a public
+  statement or a decision. Check them after research and before use. If
+  I ask to verify several such claims, check them even at lower stakes.
+  Use light review for that request unless I choose another level.
 - Skip routine copy edits, quick lookups and one-off drafts. For final
   sign-off on a finished deliverable, use Cold Read. If both apply, verify
   claims first and pass the findings to Cold Read to avoid duplicate work.
