@@ -42,7 +42,8 @@ Adapt the Claude instructions to the capabilities you actually have.
 
 Save these rules in the skill. Put a short version in the description or
 trigger field your workspace uses to select skills for incoming requests.
-If automatic selection is unavailable, show me how to invoke it by name.
+If automatic selection is unavailable, tell me I must invoke the skill
+by name and show me how.
 
 - For "run a gauntlet", choose the mode that fits the work. Use reference
   mode when an unfinished draft needs repeated comparison with a published
@@ -56,7 +57,8 @@ If automatic selection is unavailable, show me how to invoke it by name.
   Use light review for that request unless I choose another level.
 - Skip routine copy edits, quick lookups and one-off drafts. For final
   sign-off on a finished deliverable, use Cold Read. If both apply, verify
-  claims first and pass the findings to Cold Read to avoid duplicate work.
+  claims first. Reuse source links in the final review. Keep its readers
+  blind to earlier findings and let them complete their own checks.
 
 Apply these rules only when handling a request. Keep existing approvals for
 external actions and do not schedule background runs.
