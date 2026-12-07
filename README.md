@@ -40,6 +40,29 @@ Inspect your workspace for supported skill formats and save locations,
 fresh reviewer sessions, source access, and a lasting place for the log.
 Adapt the Claude instructions to the capabilities you actually have.
 
+Save these rules in the skill. Put a short version in the description or
+trigger field your workspace uses to select skills for incoming requests.
+If automatic selection is unavailable, tell me I must invoke the skill
+by name and show me how.
+
+- For "run a gauntlet", choose the mode that fits the work. Use reference
+  mode when an unfinished draft needs repeated comparison with a published
+  example. Identify the draft, the example it falls short of, and the one
+  quality to match. Ask for any missing piece. Use a checklist if it
+  already captures what good looks like.
+- Use verification mode when several factual or technical claims need
+  outside evidence and an error could affect money, reputation, a public
+  statement or a decision. Check them after research and before use. If
+  I ask to verify several such claims, check them even at lower stakes.
+  Use light review for that request unless I choose another level.
+- Skip routine copy edits, quick lookups and one-off drafts. For final
+  sign-off on a finished deliverable, use Cold Read. If both apply, verify
+  claims first. Reuse source links in the final review. Keep its readers
+  blind to earlier findings and let them complete their own checks.
+
+Apply these rules only when handling a request. Keep existing approvals for
+external actions and do not schedule background runs.
+
 Keep both modes, blind judging in both orders, the six claim checks,
 evidence labels, and the run log. Keep the spending limit and stop rules.
 Only I can authorize a higher limit. Park unattended work for my decision.
