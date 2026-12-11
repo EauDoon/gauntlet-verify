@@ -72,6 +72,17 @@ def start(pair):
     return folder
 
 
+def respond(packet_path, form_path, pick, notes_path):
+    _, packet_hash = read_object(packet_path)
+    form, _ = read_object(form_path)
+    require(form.get("packetSha256") == packet_hash, "the return form does not belong to the packet you read")
+    require(isinstance(form.get("session"), str) and form["session"], "the return form has no session")
+    require("pick" in form and form["pick"] is None and form.get("observations") == "", "use a blank return form")
+    notes = notes_path.read_bytes().decode("utf-8")
+    require(notes.removeprefix("\ufeff").strip(), "include the reader's observations")
+    return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
+
+
 def collect(folder, replies):
     key, pins, prop = inspect_pair(folder.parent)
     session, _ = read_object(folder / "session.json")
@@ -102,6 +113,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("start", help="create two response forms inside an existing pair").add_argument("pair", type=Path)
+    answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
+    answer.add_argument("packet", type=Path)
+    answer.add_argument("form", type=Path)
+    answer.add_argument("--pick", required=True, choices=("A", "B", "unsure"))
+    answer.add_argument("--notes", required=True, type=Path, help="UTF-8 file containing your observations")
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
@@ -109,6 +125,8 @@ if __name__ == "__main__":
     try:
         if args.command == "start":
             print(start(args.pair))
+        elif args.command == "respond":
+            print(json.dumps(respond(args.packet, args.form, args.pick, args.notes), ensure_ascii=False, indent=2))
         else:
             print(json.dumps(collect(args.session, args.replies), ensure_ascii=False, indent=2))
     except (ValueError, OSError) as error:

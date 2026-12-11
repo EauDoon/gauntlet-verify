@@ -123,6 +123,14 @@ RETURNS=$(python3 judge_returns.py start "$PAIR")
 
 Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
 
+Readers with the helper can check the exact packet against the supplied form while preparing their reply. Save observations in a UTF-8 file, choose `A`, `B` or `unsure`, and run the following command with the received files. It prints a completed form only when the packet matches. Return the output to the coordinator.
+
+```sh
+python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md > first-return.json
+```
+
+After both replies arrive, the coordinator runs the collection command.
+
 ```sh
 python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json
 ```
