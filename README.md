@@ -115,6 +115,20 @@ python3 judge_packets.py --reference reference.md --attempt draft.md \
 
 The command prints a new directory. Give `reader-1.json` to one fresh judging context and `reader-2.json` to another. Each gets the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
 
+To collect picks, set `PAIR` to that directory. Create the response forms before handing out the packets.
+
+```sh
+RETURNS=$(python3 judge_returns.py start "$PAIR")
+```
+
+Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
+
+```sh
+python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json
+```
+
+Supply the two completed files in either order. The report maps each pick back to the original text and preserves both observations. Two picks of A refer to different texts. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
+
 ```mermaid
 flowchart LR
     N["Name the bar,<br/>write the ceiling"] --> C["Isolated<br/>critic"]
