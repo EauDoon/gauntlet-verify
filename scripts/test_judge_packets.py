@@ -101,3 +101,26 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(json.loads(self.returns("collect", session, *replies))["reads"][1]["source"], "undetermined")
         (pair / "reader-1.json").write_text((pair / "reader-2.json").read_text())
         self.returns("collect", session, *replies, code=1)
+
+    def test_reader_can_answer_from_a_handoff_without_the_operator_files(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        handoff = self.work / "reader"
+        handoff.mkdir()
+        packet = handoff / "text comparison.json"
+        form = handoff / "return form.json"
+        notes = handoff / "notes.md"
+        notes.write_bytes("The opening says “Read”.\r\n".encode())
+        shutil.copyfile(pair / "reader-2.json", packet)
+        shutil.copyfile(session / "reply-1.json", form)
+        args = ("respond", packet, form, "--pick", "B", "--notes", notes)
+        self.returns(*args, code=1)
+        shutil.copyfile(session / "reply-2.json", form)
+        result = json.loads(self.returns(*args))
+        blank = json.loads(form.read_text())
+        self.assertEqual(result, {**blank, "pick": "B", "observations": notes.read_bytes().decode()})
+        self.assertIsNone(blank["pick"])
+        self.assertNotIn("PRIVATE-", json.dumps(result))
+        for invalid in (b" \n", b"\xff"):
+            notes.write_bytes(invalid)
+            self.returns(*args, code=1)
