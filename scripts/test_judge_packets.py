@@ -124,3 +124,18 @@ class JudgePacketTest(unittest.TestCase):
         for invalid in (b" \n", b"\xff"):
             notes.write_bytes(invalid)
             self.returns(*args, code=1)
+
+    def test_collect_editor_marked_returns_without_changing_packet_identity(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        replies = [session / f"reply-{i}.json" for i in (1, 2)]
+        observations = "The opening says “Read”.\r\n"
+        for path in replies:
+            form = json.loads(path.read_bytes())
+            form.update(pick="unsure", observations=observations)
+            path.write_bytes(json.dumps(form, ensure_ascii=False).encode("utf-8-sig"))
+        report = json.loads(self.returns("collect", session, *reversed(replies)))
+        self.assertEqual([row["observations"] for row in report["reads"]], [observations, observations])
+        packet = pair / "reader-1.json"
+        packet.write_bytes(b"\xef\xbb\xbf" + packet.read_bytes())
+        self.returns("collect", session, *replies, code=1)
