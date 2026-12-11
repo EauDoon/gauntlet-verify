@@ -85,6 +85,8 @@ The critic's instructions, verbatim:
 
 ### 4. Blind judge, the actual stop condition
 
+Text pairs can use the [packet helper](judge_packets.py).
+
 Show the judge both artifacts, unlabeled, and say what the pair is: one shipped by the reference author, one an attempt to match it. Capture both the same way, at the same viewport, crop, resolution, length, and format, or have the judge drive both live in the same browser, so presentation is not the tell. Run each judge twice, once in each order, each run a fresh context that never sees the other run, earlier verdicts, or the critic's findings; judges favor one position, most when the gap is small. Ask which is the attempt and what gave it away, every tell tagged either craft, fixable by editing the artifact, or identity (age, adoption, ecosystem, brand), which no edit reaches. Do not ask which is better, which invites diplomacy, or only which one the reference author made, which a famous reference answers by recognition. The pick saturates; the tells carry the verdict. A wrong pick, no pick, or a split panel is not a pass on its own.
 
 | Judge says | Read |

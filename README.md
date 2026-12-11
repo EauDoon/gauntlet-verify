@@ -106,6 +106,15 @@ Before reviewers start, the assistant records a limit in rounds or tokens. It te
 
 A fresh reviewer compares your work with the reference and names the gaps an edit could fix. Blind judges see the pair in both orders. They distinguish differences in craft, such as a confusing price comparison, from clues such as a familiar brand. Each round saves a version. If progress stalls or the budget runs out, you get the best version so far and the gaps still open.
 
+For two UTF-8 texts, the current source install includes a local packet helper. Run this command from the skill directory with Python 3.9 or later.
+
+```sh
+python3 judge_packets.py --reference reference.md --attempt draft.md \
+  --property "Clarity of the first instruction" --out-parent .
+```
+
+The command prints a new directory. Give `reader-1.json` to one fresh judging context and `reader-2.json` to another. Each gets the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
+
 ```mermaid
 flowchart LR
     N["Name the bar,<br/>write the ceiling"] --> C["Isolated<br/>critic"]
