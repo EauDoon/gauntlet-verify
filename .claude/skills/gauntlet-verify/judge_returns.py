@@ -1,0 +1,115 @@
+"""Prepare response forms for a blind text pair and interpret the returned picks."""
+
+import argparse
+import hashlib
+import json
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+
+
+PACKETS = ("reader-1.json", "reader-2.json")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_object(path):
+    raw = path.read_bytes()
+    value = json.loads(raw.decode("utf-8"))
+    require(isinstance(value, dict), f"{path.name} must contain a JSON object")
+    return value, digest(raw)
+
+
+def inspect_pair(pair):
+    key, key_hash = read_object(pair / "operator-key.json")
+    positions = key.get("attemptPosition")
+    hashes = key.get("sha256")
+    require(isinstance(positions, dict) and set(positions) == set(PACKETS)
+            and [positions[name] for name in PACKETS] in (["A", "B"], ["B", "A"]), "invalid order in operator key")
+    require(isinstance(hashes, dict) and set(hashes) == {"attempt", "reference"}
+            and hashes["attempt"] != hashes["reference"], "invalid source hashes in operator key")
+    packet_hashes = {}
+    brief = None
+    for name in PACKETS:
+        packet, packet_hashes[name] = read_object(pair / name)
+        require(all(isinstance(packet.get(k), str) for k in ("property", "instructions", "A", "B")),
+                f"incomplete packet in {name}")
+        slot = positions[name]
+        other = "B" if slot == "A" else "A"
+        require(digest(packet[slot].encode()) == hashes["attempt"]
+                and digest(packet[other].encode()) == hashes["reference"], f"packet differs from operator key in {name}")
+        current = (packet["property"], packet["instructions"])
+        require(brief is None or current == brief, "the two readers have different briefs")
+        brief = current
+    return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief[0]
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def start(pair):
+    _, pins, _ = inspect_pair(pair)
+    session = uuid.uuid4().hex
+    folder = Path(tempfile.mkdtemp(prefix="returns-", dir=pair)).resolve()
+    try:
+        write_json(folder / "session.json", {"session": session, "inputs": pins})
+        for i, name in enumerate(PACKETS, 1):
+            write_json(folder / f"reply-{i}.json", {
+                "session": session, "packetSha256": pins["packetSha256"][name], "pick": None, "observations": "",
+            })
+    except BaseException:
+        shutil.rmtree(folder)
+        raise
+    return folder
+
+
+def collect(folder, replies):
+    key, pins, prop = inspect_pair(folder.parent)
+    session, _ = read_object(folder / "session.json")
+    require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
+            "the packet set differs from this return session")
+    by_hash = {value: name for name, value in pins["packetSha256"].items()}
+    reads = {}
+    for path in replies:
+        reply, _ = read_object(path)
+        require(reply.get("session") == session["session"], "reply belongs to another return session")
+        pin = reply.get("packetSha256")
+        require(isinstance(pin, str) and pin in by_hash, "reply refers to a different packet")
+        name = by_hash[pin]
+        require(name not in reads, "both replies concern the same packet")
+        pick = reply.get("pick")
+        observations = reply.get("observations")
+        require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
+        require(isinstance(observations, str) and observations.strip(), "include the reader's observations")
+        source = "undetermined"
+        if pick != "unsure":
+            source = "attempt" if pick == key["attemptPosition"][name] else "reference"
+        reads[name] = {"packet": name, "pick": pick, "source": source, "observations": observations}
+    return {"session": session["session"], "property": prop, "sha256": key["sha256"],
+            "reads": [reads[name] for name in PACKETS]}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("start", help="create two response forms inside an existing pair").add_argument("pair", type=Path)
+    reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
+    reader.add_argument("session", type=Path)
+    reader.add_argument("replies", type=Path, nargs=2)
+    args = parser.parse_args()
+    try:
+        if args.command == "start":
+            print(start(args.pair))
+        else:
+            print(json.dumps(collect(args.session, args.replies), ensure_ascii=False, indent=2))
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"judge returns: {error}\n")

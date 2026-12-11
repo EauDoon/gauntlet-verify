@@ -65,3 +65,39 @@ class JudgePacketTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
                 self.assertEqual(list(self.output.iterdir()), [])
+
+    def returns(self, *args, code=0):
+        result = subprocess.run([sys.executable, self.installed / "judge_returns.py", *args],
+                                capture_output=True, text=True, cwd=self.work)
+        self.assertEqual(result.returncode, code, result.stderr)
+        if code:
+            self.assertEqual(result.stdout, "")
+        return result.stdout
+
+    def test_unblind_two_returned_picks_using_their_original_order(self):
+        pair = Path(self.run_helper().stdout.strip())
+        key = json.loads((pair / "operator-key.json").read_text())
+        session = Path(self.returns("start", pair).strip())
+        replies = [session / f"reply-{i}.json" for i in (1, 2)]
+        self.returns("collect", session, *replies, code=1)
+        for i, file in enumerate(replies, 1):
+            form = json.loads(file.read_text())
+            self.assertEqual(set(form), {"session", "packetSha256", "pick", "observations"})
+            self.assertEqual(form["packetSha256"], hashlib.sha256((pair / f"reader-{i}.json").read_bytes()).hexdigest())
+            form.update(pick="A", observations=f"Read {i} noted the first line.")
+            file.write_text(json.dumps(form))
+        result = json.loads(self.returns("collect", session, *reversed(replies)))
+        rows = result["reads"]
+        self.assertEqual([r["source"] for r in rows], [
+            "attempt" if key["attemptPosition"][f"reader-{i}.json"] == "A" else "reference" for i in (1, 2)])
+        self.assertEqual([r["observations"] for r in rows], [f"Read {i} noted the first line." for i in (1, 2)])
+        self.assertNotIn("verdict", result)
+        self.returns("collect", session, replies[0], replies[0], code=1)
+        next_session = Path(self.returns("start", pair).strip())
+        self.returns("collect", next_session, *replies, code=1)
+        second = json.loads(replies[1].read_text())
+        second["pick"] = "unsure"
+        replies[1].write_text(json.dumps(second))
+        self.assertEqual(json.loads(self.returns("collect", session, *replies))["reads"][1]["source"], "undetermined")
+        (pair / "reader-1.json").write_text((pair / "reader-2.json").read_text())
+        self.returns("collect", session, *replies, code=1)
