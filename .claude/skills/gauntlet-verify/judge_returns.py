@@ -23,7 +23,7 @@ def digest(data):
 
 def read_object(path):
     raw = path.read_bytes()
-    value = json.loads(raw.decode("utf-8"))
+    value = json.loads(raw.decode("utf-8-sig"))
     require(isinstance(value, dict), f"{path.name} must contain a JSON object")
     return value, digest(raw)
 
