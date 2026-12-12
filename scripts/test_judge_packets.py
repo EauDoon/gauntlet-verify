@@ -210,6 +210,45 @@ class JudgePacketTest(unittest.TestCase):
         panel(a, b, checks=checks, code=1)
         panel(a, judge("later"), code=1)
 
+    def test_panel_check_routes_partial_returns_without_showing_picks(self):
+        def prepare(prop="Clarity"):
+            pair = Path(self.run_helper(prop).stdout.strip())
+            session = Path(self.returns("start", pair).strip())
+            for i in (1, 2):
+                form = session / f"reply-{i}.json"
+                reply = dict(json.loads(form.read_bytes()), pick="A", observations="Private observation")
+                form.write_text(json.dumps(reply), encoding="utf-8")
+            return session
+
+        def check(judges, replies=(), *extra, code=0):
+            args = [arg for folder in judges for arg in ("--judge", folder)]
+            args.extend(arg for path in replies for arg in ("--reply", path))
+            result = self.returns("panel-check", *args, *extra, code=code)
+            return json.loads(result) if not code else None
+
+        a, b, c = prepare(), prepare(), prepare()
+        names = ["reader-1.json", "reader-2.json"]
+        empty = {"received": [], "missing": names, "replyNumbers": []}
+        self.assertEqual(check([a, b]), {"complete": False, "judges": [empty, empty]})
+        mixed = [b / "reply-2.json", a / "reply-1.json", b / "reply-1.json"]
+        self.assertEqual(check([a, b, c], mixed), {"complete": False, "judges": [
+            {"received": names[:1], "missing": names[1:], "replyNumbers": [2]},
+            {"received": names, "missing": [], "replyNumbers": [1, 3]}, empty]})
+        complete = mixed + [a / "reply-2.json"]
+        result = check([a, b], complete)
+        self.assertEqual(result, {"complete": True, "judges": [
+            {"received": names, "missing": [], "replyNumbers": [2, 4]},
+            {"received": names, "missing": [], "replyNumbers": [1, 3]}]})
+        check([a, b], complete + [mixed[0]], code=1)
+        check([a, b], mixed + [mixed[0]], code=1)
+        check([a, b], [c / "reply-1.json"], code=1)
+        check([a, a], code=1)
+        check([a, prepare("Tone")], code=1)
+        check([a, b], mixed, "--property", "Tone", code=1)
+        self.attempt.write_text("Changed draft.", encoding="utf-8")
+        check([a, b], mixed, "--attempt", self.attempt, "--reference", self.reference, code=1)
+        check([a, prepare()], code=1)
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
