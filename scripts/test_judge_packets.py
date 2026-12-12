@@ -249,6 +249,42 @@ class JudgePacketTest(unittest.TestCase):
         check([a, b], mixed, "--attempt", self.attempt, "--reference", self.reference, code=1)
         check([a, prepare()], code=1)
 
+    def test_collects_the_blind_inbox_after_renaming_and_reordering_replies(self):
+        groups = []
+        reports = []
+        for index in range(3):
+            pair = Path(self.run_helper("Clarity").stdout.strip())
+            session = Path(self.returns("start", pair).strip())
+            paths = []
+            for i in (1, 2):
+                path = session / f"reply-{i}.json"
+                answer = dict(json.loads(path.read_bytes()), pick="A" if i == 1 else "unsure",
+                              observations=f"Read {i} for judge {index}")
+                path.write_text(json.dumps(answer), encoding="utf-8")
+                paths.append(path)
+            groups.append([session, *paths])
+            reports.append(json.loads(self.returns("collect", *groups[-1])))
+
+        def inbox(groups, replies):
+            return [arg for row in groups for arg in ("--judge", row[0])] + [
+                arg for path in replies for arg in ("--reply", path)]
+
+        paths = [row[i] for i in (1, 2) for row in groups]
+        self.assertTrue(json.loads(self.returns("panel-check", *inbox(groups, paths)))["complete"])
+        moved = [path.rename(self.work / f"return {i}.json") for i, path in enumerate(reversed(paths))]
+        checks = ["--reference", self.reference, "--attempt", self.attempt, "--property", "Clarity"]
+        result = json.loads(self.returns("panel", *inbox(groups, moved), *checks))
+        self.assertEqual(result, {"judges": reports})
+        two = inbox(groups[1:][::-1], [moved[i] for i in (1, 4, 3, 0)])
+        self.assertEqual(json.loads(self.returns("panel", *two)), {"judges": reports[1:][::-1]})
+        for invalid in (moved[:-1], moved[:-1] + moved[:1], moved + moved[:1]):
+            self.returns("panel", *inbox(groups, invalid), code=1)
+        self.returns("panel", *two, "--reply", moved[2], code=1)
+        self.returns("panel", *two[:-1], moved[2], code=1)
+        self.returns("panel", "--judge", groups[0][0], moved[2], moved[5], *two, code=1)
+        self.attempt.write_text("Changed revision.", encoding="utf-8")
+        self.returns("panel", *inbox(groups, moved), *checks, code=1)
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
