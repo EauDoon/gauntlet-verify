@@ -83,8 +83,13 @@ def respond(packet_path, form_path, pick, notes_path):
     return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
 
 
-def collect(folder, replies):
+def collect(folder, replies, *, reference=None, attempt=None):
+    require((reference is None) == (attempt is None), "supply --reference and --attempt together")
     key, pins, prop = inspect_pair(folder.parent)
+    if reference is not None:
+        for role, path in (("reference", reference), ("attempt", attempt)):
+            require(digest(path.read_bytes()) == key["sha256"][role],
+                    f"the current {role} differs from the text the judges read")
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
@@ -121,6 +126,8 @@ if __name__ == "__main__":
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
+    reader.add_argument("--reference", action="append", type=Path, help="check the original reference together with --attempt")
+    reader.add_argument("--attempt", action="append", type=Path, help="check the current draft together with --reference")
     args = parser.parse_args()
     try:
         if args.command == "start":
@@ -128,6 +135,12 @@ if __name__ == "__main__":
         elif args.command == "respond":
             print(json.dumps(respond(args.packet, args.form, args.pick, args.notes), ensure_ascii=False, indent=2))
         else:
-            print(json.dumps(collect(args.session, args.replies), ensure_ascii=False, indent=2))
+            for option in ("reference", "attempt"):
+                paths = getattr(args, option)
+                require(not paths or len(paths) == 1, f"supply --{option} only once")
+            report = collect(args.session, args.replies,
+                             reference=args.reference[0] if args.reference else None,
+                             attempt=args.attempt[0] if args.attempt else None)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"judge returns: {error}\n")
