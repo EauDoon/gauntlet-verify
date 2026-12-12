@@ -58,12 +58,15 @@ def prepare(reference, attempt, property_name, out_parent):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference", required=True, type=Path)
-    parser.add_argument("--attempt", required=True, type=Path)
-    parser.add_argument("--property", required=True, help="the single property the attempt should match")
-    parser.add_argument("--out-parent", required=True, type=Path, help="existing directory for the new packet set")
+    parser.add_argument("--reference", action="append", required=True, type=Path)
+    parser.add_argument("--attempt", action="append", required=True, type=Path)
+    parser.add_argument("--property", action="append", required=True, help="the single property the attempt should match")
+    parser.add_argument("--out-parent", action="append", required=True, type=Path, help="existing directory for the new packet set")
     args = parser.parse_args()
     try:
-        print(prepare(args.reference, args.attempt, args.property, args.out_parent))
+        for option, values in vars(args).items():
+            if len(values) != 1:
+                raise ValueError(f"supply --{option.replace('_', '-')} only once")
+        print(prepare(args.reference[0], args.attempt[0], args.property[0], args.out_parent[0]))
     except (OSError, ValueError) as error:
         parser.exit(1, f"judge packets: {error}\n")
