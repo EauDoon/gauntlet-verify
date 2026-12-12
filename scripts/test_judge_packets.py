@@ -174,6 +174,31 @@ class JudgePacketTest(unittest.TestCase):
         self.attempt.write_text("Updated draft.", encoding="utf-8")
         self.returns("check", session, first, *checks, code=1)
 
+    def test_save_reply_preserves_previous_work_on_retry(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        token = self.returns("session-id", session).strip()
+        packet, form = pair / "reader-1.json", session / "reply-1.json"
+        notes = self.work / "notes.md"
+        notes.write_text("The café sign helps.\n", encoding="utf-8")
+        args = ["respond", packet, form, "--pick", "A", "--notes", notes]
+        saved = self.work / "first return.json"
+        first = self.returns(*args).encode()
+        self.assertEqual(self.returns(*args, "--expect-session", token, "--out", saved), "")
+        self.assertEqual(saved.read_bytes(), first)
+        self.returns("check", session, saved)
+
+        notes.write_text("Changed observations.", encoding="utf-8")
+        snapshot = {p: p.read_bytes() for p in self.work.rglob("*") if p.is_file()}
+        fresh = self.work / "new.json"
+        for dest in (saved, packet, form, notes):
+            self.returns(*args, "--out", dest, code=1)
+        self.returns(*args, "--expect-session", "old", "--out", saved, code=1)
+        self.returns(*args, "--expect-session", "old", "--out", fresh, code=1)
+        self.returns(*args, "--out", fresh, "--out", saved, code=1)
+        self.assertEqual({p: p.read_bytes() for p in self.work.rglob("*") if p.is_file()}, snapshot)
+        self.returns("check", session, saved)
+
     def test_reader_can_pin_the_reissued_session_for_the_same_packet(self):
         pair = Path(self.run_helper().stdout.strip())
         old = Path(self.returns("start", pair).strip())
