@@ -129,6 +129,15 @@ If either file changed or the property differs, the command exits 1 without crea
 
 Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
 
+To prepare separate folders or replace a lost blank form after a reply arrives, use the original session.
+
+```sh
+HANDOFF=$(python3 judge_returns.py handoff "$RETURNS" --reference reference.md --attempt draft.md \
+  --property "$PROPERTY")
+```
+
+Each run creates a new directory inside `$RETURNS`. Give each reader only their own subdirectory, `$HANDOFF/reader-1` or `$HANDOFF/reader-2`. Each contains the exact packet and a fresh blank form. The helper rebuilds the forms from the saved session even if an earlier form was filled in or removed. Keep any replies already received and check or collect them against the same `$RETURNS`. Running `start` again would give the new forms a different session ID.
+
 Before judging, readers with the helper can check the packet against the blank form and read the comparison without editing either file.
 
 ```sh
