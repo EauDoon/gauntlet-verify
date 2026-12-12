@@ -342,6 +342,35 @@ class JudgePacketTest(unittest.TestCase):
             bad.write_text("Private unfinished response", encoding="utf-8")
             self.assertEqual(self.returns(*args, bad, code=1).strip(), "judge returns: --reply 3: invalid JSON")
 
+    def test_late_correction_identifies_both_replies_before_unblinding(self):
+        judges = []
+        paths = []
+        for _ in range(2):
+            session = Path(self.returns("start", Path(self.run_helper().stdout.strip())).strip())
+            judges.extend(["--judge", session])
+            for i in (1, 2):
+                path = session / f"reply-{i}.json"
+                reply = dict(json.loads(path.read_bytes()), pick="A", observations="First read")
+                path.write_text(json.dumps(reply), encoding="utf-8")
+                paths.append(path)
+
+        revised = self.work / "updated.json"
+        reply = dict(json.loads(paths[1].read_bytes()), pick="B", observations="Corrected read")
+        revised.write_text(json.dumps(reply), encoding="utf-8")
+
+        def inbox(files):
+            return judges + [arg for path in files for arg in ("--reply", path)]
+
+        for command in ("panel-check", "panel"):
+            for files, first, second in ((paths + [revised], 2, 5), ([revised] + paths, 1, 3),
+                                         (paths + [revised, self.work / "unneeded.json"], 2, 5)):
+                message = self.returns(command, *inbox(files), code=1)
+                self.assertEqual(message.strip(), f"judge returns: --reply {second}: same packet as --reply {first}")
+        chosen = inbox([paths[0], *paths[2:], revised])
+        self.assertTrue(json.loads(self.returns("panel-check", *chosen))["complete"])
+        report = json.loads(self.returns("panel", *chosen))
+        self.assertEqual(report["judges"][0]["reads"][1]["observations"], "Corrected read")
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())

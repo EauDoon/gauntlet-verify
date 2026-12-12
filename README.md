@@ -212,7 +212,7 @@ python3 judge_returns.py panel-check \
 
 The `judges` rows follow the `--judge` order. Each lists received and missing packet names and the matching `replyNumbers`, counting from 1 in the `--reply` list. In the example, the second judge has files 1 and 3. The command shows no picks or observations and saves nothing. Include all received files each time.
 
-If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. Use the `--reply` number in the error to locate the file in the current command. For example, `--reply 5: same packet as --reply 2` means the fifth and second files concern the same reading. Check which file to replace, then rerun with the corrected list.
+If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. Use the `--reply` number in the error to locate the file in the current command. For example, `--reply 5: same packet as --reply 2` means the fifth and second files concern the same reading. If a correction arrives after the panel is complete, include it alongside the original in `panel-check` to locate the conflicting files. Confirm which one the reader intended, then rerun with only that version. Each run identifies one conflict at a time and never chooses a reply for you.
 
 For a session error, count `--judge` arguments from 1. If two sessions disagree, the error names both positions and the fields that differ. Check them against the intended `--reference`, `--attempt` and `--property` before collecting. The first judge can be the one using an older draft.
 

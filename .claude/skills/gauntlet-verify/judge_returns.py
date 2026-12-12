@@ -243,9 +243,10 @@ def panel_sessions(folders, **checks):
 def route_panel(folders, replies, **checks):
     sessions = panel_sessions(folders, **checks)
     # Keep the supplied file numbers so coordinators can group replies without reading them.
-    require(len(replies) <= len(sessions) * len(PACKETS), "too many replies for the panel")
+    capacity = len(sessions) * len(PACKETS)
     inbox = {session: {} for session in sessions}
-    for number, path in enumerate(replies, 1):
+    # One extra file is enough to locate a duplicate or an invalid reply, even in a larger inbox.
+    for number, path in enumerate(replies[:capacity + 1], 1):
         try:
             reply, _ = read_object(path)
         except OSError as error:
@@ -263,6 +264,7 @@ def route_panel(folders, replies, **checks):
         answers = inbox[session]
         reads = validate_answers(pins, session, answers.items())
         judges.append((key, session, brief[0], reads, list(answers)))
+    require(len(replies) <= capacity, "too many replies for the panel")
     return judges
 
 
