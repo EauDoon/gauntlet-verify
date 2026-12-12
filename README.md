@@ -214,6 +214,8 @@ The `judges` rows follow the `--judge` order. Each lists received and missing pa
 
 If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. Use the `--reply` number in the error to locate the file in the current command. For example, `--reply 5: same packet as --reply 2` means the fifth and second files concern the same reading. Check which file to replace, then rerun with the corrected list.
 
+For a session error, count `--judge` arguments from 1. If two sessions disagree, the error names both positions and the fields that differ. Check them against the intended `--reference`, `--attempt` and `--property` before collecting. The first judge can be the one using an older draft.
+
 When `complete` is true and you are ready to see the picks, change `panel-check` to `panel`. Supply the current paths to all replies in any order. The command matches each reply to its session and packet again, so earlier file numbers can change when you move or rename files.
 
 ```sh
