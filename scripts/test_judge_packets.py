@@ -115,6 +115,7 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr)
         if code:
             self.assertEqual(result.stdout, "")
+            return result.stderr
         return result.stdout
 
     def test_unblind_two_returned_picks_using_their_original_order(self):
@@ -284,6 +285,32 @@ class JudgePacketTest(unittest.TestCase):
         self.returns("panel", "--judge", groups[0][0], moved[2], moved[5], *two, code=1)
         self.attempt.write_text("Changed revision.", encoding="utf-8")
         self.returns("panel", *inbox(groups, moved), *checks, code=1)
+
+    def test_panel_errors_use_inbox_positions_without_opening_the_replies(self):
+        judges = []
+        replies = []
+        for _ in range(2):
+            pair = Path(self.run_helper().stdout.strip())
+            session = Path(self.returns("start", pair).strip())
+            judges.extend(["--judge", session])
+            path = session / "reply-1.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_bytes()), pick="B", observations="Private notes")),
+                            encoding="utf-8")
+            replies.append(path)
+
+        bad = self.work / "private.json"
+        other = session / "reply-2.json"
+        for command in ("panel-check", "panel"):
+            args = [command, *judges, "--reply", replies[1], "--reply", replies[0], "--reply"]
+            bad.write_text(json.dumps(dict(json.loads(other.read_bytes()), pick="B")), encoding="utf-8")
+            self.assertEqual(self.returns(*args, bad, code=1).strip(),
+                             "judge returns: --reply 3: include the reader's observations")
+            error = self.returns(*args, replies[1], code=1)
+            self.assertIn("--reply 3", error)
+            self.assertIn("--reply 1", error)
+            self.assertNotIn("Private notes", error)
+            bad.write_text("Private unfinished response", encoding="utf-8")
+            self.assertEqual(self.returns(*args, bad, code=1).strip(), "judge returns: --reply 3: invalid JSON")
 
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())

@@ -210,7 +210,9 @@ python3 judge_returns.py panel-check \
   --reference reference.md --attempt draft.md --property "$PROPERTY"
 ```
 
-The `judges` rows follow the `--judge` order. Each lists received and missing packet names and the matching `replyNumbers`, counting from 1 in the `--reply` list. In the example, the second judge has files 1 and 3. The command shows no picks or observations and saves nothing. Include all received files each time. A duplicate or unrelated reply exits 1 without a report.
+The `judges` rows follow the `--judge` order. Each lists received and missing packet names and the matching `replyNumbers`, counting from 1 in the `--reply` list. In the example, the second judge has files 1 and 3. The command shows no picks or observations and saves nothing. Include all received files each time.
+
+If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. Use the `--reply` number in the error to locate the file in the current command. For example, `--reply 5: same packet as --reply 2` means the fifth and second files concern the same reading. Check which file to replace, then rerun with the corrected list.
 
 When `complete` is true and you are ready to see the picks, change `panel-check` to `panel`. Supply the current paths to all replies in any order. The command matches each reply to its session and packet again, so earlier file numbers can change when you move or rename files.
 
