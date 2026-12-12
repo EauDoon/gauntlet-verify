@@ -174,6 +174,30 @@ class JudgePacketTest(unittest.TestCase):
         self.attempt.write_text("Updated draft.", encoding="utf-8")
         self.returns("check", session, first, *checks, code=1)
 
+    def test_view_checks_a_reader_handoff_before_any_pick_or_notes(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        packet = self.work / "comparison.json"
+        form = self.work / "blank.json"
+        shutil.copyfile(pair / "reader-2.json", packet)
+        shutil.copyfile(session / "reply-1.json", form)
+        self.returns("view", packet, form, code=1)
+        shutil.copyfile(session / "reply-2.json", form)
+        original = packet.read_bytes(), form.read_bytes()
+        data = json.loads(original[0])
+        # Only the two delivered files are available to the reader.
+        shutil.rmtree(pair)
+        output = self.returns("view", packet, form)
+        expected = "\n\n".join([data["property"], data["instructions"], "A", data["A"], "B", data["B"]])
+        self.assertEqual(output, expected.replace("\r\n", "\n") + "\n")
+        self.assertEqual((packet.read_bytes(), form.read_bytes()), original)
+        packet.write_bytes(b"\xef\xbb\xbf" + original[0])
+        self.returns("view", packet, form, code=1)
+        packet.write_bytes(original[0])
+        answer = dict(json.loads(original[1]), pick="A", observations="Already reviewed.")
+        form.write_text(json.dumps(answer), encoding="utf-8")
+        self.returns("view", packet, form, code=1)
+
     def test_reader_can_answer_from_a_handoff_without_the_operator_files(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
