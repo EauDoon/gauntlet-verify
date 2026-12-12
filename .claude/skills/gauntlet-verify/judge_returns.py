@@ -186,7 +186,16 @@ def collect(folder, replies, **checks):
         if pick != "unsure":
             source = "attempt" if pick == key["attemptPosition"][name] else "reference"
         results.append({"packet": name, "pick": pick, "source": source, "observations": observations})
-    return {"session": session, "property": prop, "sha256": key["sha256"], "reads": results}
+    first, second = results
+    if "undetermined" in (first["source"], second["source"]):
+        order_check = {"pattern": "inconclusive"}
+    elif first["source"] == second["source"]:
+        order_check = {"pattern": "same-source", "source": first["source"]}
+    else:
+        # The packet order is reversed, so different texts mean the same slot was picked twice.
+        order_check = {"pattern": "same-position", "position": first["pick"]}
+    return {"session": session, "property": prop, "sha256": key["sha256"], "reads": results,
+            "orderCheck": order_check}
 
 
 if __name__ == "__main__":
