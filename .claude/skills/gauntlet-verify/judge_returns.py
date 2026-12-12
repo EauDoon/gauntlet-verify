@@ -29,8 +29,14 @@ def read_object(path):
     return value, digest(raw)
 
 
-def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
+def check_options(reference=None, attempt=None, expected_property=None):
     require((reference is None) == (attempt is None), "supply --reference and --attempt together")
+    if expected_property is not None:
+        require(expected_property.strip(), "name the property to check")
+
+
+def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
+    check_options(reference, attempt, expected_property)
     key, key_hash = read_object(pair / "operator-key.json")
     positions = key.get("attemptPosition")
     hashes = key.get("sha256")
@@ -56,7 +62,6 @@ def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
         require(brief is None or current == brief, "the two readers have different briefs")
         brief = current
     if expected_property is not None:
-        require(expected_property.strip(), "name the property to check")
         require(brief[0] == expected_property, "the comparison property differs from the one in the packets")
     return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief
 
@@ -203,18 +208,34 @@ def collect(folder, replies, **checks):
 
 def panel_sessions(folders, **checks):
     require(2 <= len(folders) <= 3, "supply two or three judges")
-    pairs = set()
+    check_options(**checks)
+    pair_numbers = {}
+    session_numbers = {}
     sessions = {}
     comparison = None
-    for folder in folders:
+    for number, folder in enumerate(folders, 1):
+        label = f"--judge {number}"
         pair = folder.resolve().parent
-        require(pair not in pairs, "prepare a separate packet pair for each judge")
-        key, pins, brief, session = read_session(folder, **checks)
-        require(session not in sessions, "a return session can count only once")
-        current = (key["sha256"], brief)
-        require(comparison is None or comparison == current, "panel judges need the same texts, property and instructions")
-        comparison = current
-        pairs.add(pair)
+        if pair in pair_numbers:
+            raise ValueError(f"{label}: same packet pair as --judge {pair_numbers[pair]}")
+        try:
+            key, pins, brief, session = read_session(folder, **checks)
+        except OSError as error:
+            if error.filename and Path(error.filename) in (checks.get("reference"), checks.get("attempt")):
+                raise
+            raise ValueError(f"{label}: {error.strerror}") from None
+        except ValueError as error:
+            raise ValueError(f"{label}: {error}") from None
+        if session in session_numbers:
+            raise ValueError(f"{label}: same return session as --judge {session_numbers[session]}")
+        current = {**key["sha256"], "property": brief[0], "instructions": brief[1]}
+        if comparison is None:
+            comparison = current
+        elif comparison != current:
+            fields = ", ".join(name for name in current if comparison[name] != current[name])
+            raise ValueError(f"--judge 1 and {label} differ on {fields}")
+        pair_numbers[pair] = number
+        session_numbers[session] = number
         sessions[session] = (key, pins, brief)
     return sessions
 

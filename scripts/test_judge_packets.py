@@ -211,6 +211,36 @@ class JudgePacketTest(unittest.TestCase):
         panel(a, b, checks=checks, code=1)
         panel(a, judge("later"), code=1)
 
+    def test_panel_session_errors_identify_judges_in_command_order(self):
+        def session(prop):
+            pair = Path(self.run_helper(prop).stdout.strip())
+            return Path(self.returns("start", pair).strip())
+
+        a, b, earlier = session("Clarity"), session("Clarity"), session("Tone")
+        for flags in (["--attempt", self.attempt], ["--property", " "],
+                      ["--reference", self.work / "missing", "--attempt", self.attempt]):
+            message = self.returns("panel-check", "--judge", a, "--judge", b, *flags, code=1)
+            self.assertNotIn("--judge", message)
+
+        for command in ("panel-check", "panel"):
+            def error(*folders, pinned=False):
+                args = [v for folder in folders for v in ("--judge", folder)]
+                if command == "panel":
+                    args.extend(["--reply", a / "reply-1.json"])
+                if pinned:
+                    args.extend(["--property", "Clarity"])
+                return self.returns(command, *args, code=1)
+
+            for number, group in enumerate(((earlier, a, b), (b, earlier, a), (a, b, earlier)), 1):
+                message = error(*group, pinned=True)
+                self.assertIn(f"--judge {number}: ", message)
+                self.assertIn("property", message)
+                self.assertNotIn(str(earlier), message)
+            for other in (a, earlier):
+                message = error(a, b, other)
+                self.assertIn("--judge 1", message)
+                self.assertIn("--judge 3", message)
+
     def test_panel_check_routes_partial_returns_without_showing_picks(self):
         def prepare(prop="Clarity"):
             pair = Path(self.run_helper(prop).stdout.strip())
