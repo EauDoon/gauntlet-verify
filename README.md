@@ -129,13 +129,16 @@ Readers with the helper can check the exact packet against the supplied form whi
 python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md > first-return.json
 ```
 
-After both replies arrive, the coordinator runs the collection command.
+After both replies arrive, check that the judges read the files you are about to revise.
 
 ```sh
-python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json
+python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json \
+  --reference reference.md --attempt draft.md
 ```
 
-Supply the two completed files in either order. The report maps each pick back to the original text and preserves both observations. Two picks of A refer to different texts. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
+Supply both paths to check the exact bytes, including line endings. If either text changed, the command exits 1 without printing picks. Restore the reviewed versions or prepare a new pair for the revised texts. To read a past result using only its saved packets, key, session and replies, omit both paths.
+
+The two completed files can arrive in either order. The report maps each pick back to the original text and preserves both observations. Two picks of A refer to different texts. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
 
 ```mermaid
 flowchart LR
