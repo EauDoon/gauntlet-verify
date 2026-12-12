@@ -189,7 +189,13 @@ python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json
 
 Supply both paths to check the exact bytes, including line endings. If either text changed, the command exits 1 without printing picks. Restore the reviewed versions or prepare a new pair for the revised texts. To read a past result using only its saved packets, key, session and replies, omit both paths.
 
-The two completed files can arrive in either order. The report maps each pick back to the original text and preserves both observations. Two picks of A refer to different texts. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
+The two completed files can arrive in either order. The report maps each pick back to the original text and preserves both observations. Read `orderCheck` alongside those observations.
+
+- `same-position` names the position picked twice. Two A picks select different texts because the order reverses.
+- `same-source` names the text picked in both orders, either `attempt` or `reference`.
+- `inconclusive` means at least one pick was `unsure`.
+
+These patterns alone cannot establish bias or decide a pass. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
 
 ```mermaid
 flowchart LR

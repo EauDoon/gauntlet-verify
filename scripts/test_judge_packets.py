@@ -145,6 +145,30 @@ class JudgePacketTest(unittest.TestCase):
         (pair / "reader-1.json").write_text((pair / "reader-2.json").read_text())
         self.returns("collect", session, *replies, code=1)
 
+    def test_order_check_compares_texts_without_issuing_a_verdict(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        replies = [session / f"reply-{i}.json" for i in (1, 2)]
+        packets = [json.loads((pair / f"reader-{i}.json").read_bytes()) for i in (1, 2)]
+        for first in ("A", "B", "unsure"):
+            for second in ("A", "B", "unsure"):
+                with self.subTest(first=first, second=second):
+                    for i, (path, pick) in enumerate(zip(replies, (first, second)), 1):
+                        reply = dict(json.loads(path.read_bytes()), pick=pick, observations=f"Read {i}")
+                        path.write_text(json.dumps(reply), encoding="utf-8")
+                    report = json.loads(self.returns("collect", session, *reversed(replies)))
+                    self.assertNotIn("verdict", report)
+                    self.assertEqual([r["observations"] for r in report["reads"]], ["Read 1", "Read 2"])
+                    texts = [packets[0].get(first), packets[1].get(second)]
+                    if None in texts:
+                        expected = {"pattern": "inconclusive"}
+                    elif texts[0] == texts[1]:
+                        source = "attempt" if texts[0].encode() == self.attempt.read_bytes() else "reference"
+                        expected = {"pattern": "same-source", "source": source}
+                    else:
+                        expected = {"pattern": "same-position", "position": first}
+                    self.assertEqual(report["orderCheck"], expected)
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
