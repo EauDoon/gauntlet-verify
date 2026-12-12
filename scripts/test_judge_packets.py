@@ -436,6 +436,43 @@ class JudgePacketTest(unittest.TestCase):
         self.returns("handoff", session, *checks, code=1)
         self.assertEqual(set(session.iterdir()), before)
 
+    def test_handoff_replaces_only_the_missing_readers_form(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        other = Path(self.returns("start", pair).strip())
+        pin = ["--expect-session", self.returns("session-id", session).strip()]
+        notes = self.work / "notes"
+        notes.write_text("Already reviewed.", encoding="utf-8")
+
+        def answer(folder, i, filename):
+            path = self.work / filename
+            self.returns("respond", pair / f"reader-{i}.json", folder / f"reply-{i}.json",
+                         "--pick", "A", "--notes", notes, "--out", path)
+            return path
+
+        replies = [answer(session, i, f"renamed-{3 - i}.json") for i in (1, 2)]
+        for missing, received in enumerate(reversed(replies), 1):
+            out = Path(self.returns("handoff", session, "--received", received, *pin).strip())
+            folder = out / f"reader-{missing}"
+            self.assertEqual(set(out.iterdir()), {folder})
+            packet = folder / f"reader-{missing}.json"
+            form = folder / f"reply-{missing}.json"
+            self.assertEqual(set(folder.iterdir()), {packet, form})
+            self.assertEqual(packet.read_bytes(), (pair / packet.name).read_bytes())
+            self.assertEqual(form.read_bytes(), (session / form.name).read_bytes())
+            replacement = self.work / f"replacement-{missing}"
+            self.returns("respond", packet, form, *pin, "--pick", "B", "--notes", notes, "--out", replacement)
+            report = json.loads(self.returns("collect", session, replacement, received, *pin))
+            self.assertEqual(report["reads"][missing - 1]["pick"], "B")
+
+        before = set(session.iterdir())
+        stale = answer(other, 1, "earlier.json")
+        for invalid in ([stale], [session / "reply-1.json"], [replies[0]] * 2, replies):
+            flags = [arg for path in invalid for arg in ("--received", path)]
+            error = self.returns("handoff", session, *flags, *pin, code=1)
+            self.assertNotIn("Already reviewed", error)
+        self.assertEqual(set(session.iterdir()), before)
+
     def test_save_reply_preserves_previous_work_on_retry(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
