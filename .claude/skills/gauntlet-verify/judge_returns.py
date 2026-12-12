@@ -150,12 +150,10 @@ def handoff(folder, **checks):
     return out
 
 
-def validate_replies(folder, replies, **checks):
-    key, pins, brief, session_id = read_session(folder, **checks)
+def validate_answers(pins, session_id, answers):
     by_hash = {value: name for name, value in pins["packetSha256"].items()}
     reads = {}
-    for path in replies:
-        reply, _ = read_object(path)
+    for reply in answers:
         require(reply.get("session") == session_id, "reply belongs to another return session")
         pin = reply.get("packetSha256")
         require(isinstance(pin, str) and pin in by_hash, "reply refers to a different packet")
@@ -166,12 +164,22 @@ def validate_replies(folder, replies, **checks):
         require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
         require_observations(observations)
         reads[name] = (pick, observations)
+    return reads
+
+
+def validate_replies(folder, replies, **checks):
+    key, pins, brief, session_id = read_session(folder, **checks)
+    reads = validate_answers(pins, session_id, (read_object(path)[0] for path in replies))
     return key, session_id, brief, reads
 
 
 def check(folder, replies, **checks):
     require(1 <= len(replies) <= 2, "check one or two replies")
     _, _, _, reads = validate_replies(folder, replies, **checks)
+    return progress(reads)
+
+
+def progress(reads):
     return {"received": [name for name in PACKETS if name in reads],
             "missing": [name for name in PACKETS if name not in reads]}
 
@@ -182,22 +190,49 @@ def collect(folder, replies, **checks):
     return report(key, session, brief[0], reads)
 
 
-def panel(groups, **checks):
-    require(2 <= len(groups) <= 3, "supply two or three judges")
+def panel_sessions(folders, **checks):
+    require(2 <= len(folders) <= 3, "supply two or three judges")
     pairs = set()
-    sessions = set()
+    sessions = {}
     comparison = None
-    judges = []
-    for folder, first, second in groups:
+    for folder in folders:
         pair = folder.resolve().parent
         require(pair not in pairs, "prepare a separate packet pair for each judge")
-        key, session, brief, reads = validate_replies(folder, (first, second), **checks)
+        key, pins, brief, session = read_session(folder, **checks)
         require(session not in sessions, "a return session can count only once")
         current = (key["sha256"], brief)
         require(comparison is None or comparison == current, "panel judges need the same texts, property and instructions")
         comparison = current
         pairs.add(pair)
-        sessions.add(session)
+        sessions[session] = (key, pins, brief)
+    return sessions
+
+
+def panel_check(folders, replies, **checks):
+    sessions = panel_sessions(folders, **checks)
+    # Keep the supplied file numbers so coordinators can group replies without reading them.
+    require(len(replies) <= len(sessions) * len(PACKETS), "too many replies for the panel")
+    inbox = {session: {} for session in sessions}
+    for number, path in enumerate(replies, 1):
+        reply, _ = read_object(path)
+        session = reply.get("session")
+        require(isinstance(session, str) and session in inbox, "reply belongs to another panel")
+        inbox[session][number] = reply
+
+    judges = []
+    for session, (_, pins, _) in sessions.items():
+        answers = inbox[session]
+        reads = validate_answers(pins, session, answers.values())
+        judges.append({**progress(reads), "replyNumbers": list(answers)})
+    return {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
+
+
+def panel(groups, **checks):
+    sessions = panel_sessions([group[0] for group in groups], **checks)
+    judges = []
+    for session, (_, first, second) in zip(sessions, groups):
+        key, pins, brief = sessions[session]
+        reads = validate_answers(pins, session, (read_object(path)[0] for path in (first, second)))
         judges.append(report(key, session, brief[0], reads))
     return {"judges": judges}
 
@@ -249,7 +284,10 @@ if __name__ == "__main__":
     group = commands.add_parser("panel", help="collect two or three judges for the same comparison")
     group.add_argument("--judge", action="append", required=True, nargs=3, type=Path,
                        metavar=("SESSION", "FIRST", "SECOND"), help="one session and both replies per judge")
-    for command in (starter, identifier, export, checker, reader, group):
+    pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
+    pending.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
+    pending.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
+    for command in (starter, identifier, export, checker, reader, group, pending):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
@@ -281,6 +319,8 @@ if __name__ == "__main__":
                 print(start(args.pair, **checks))
             elif args.command == "handoff":
                 print(handoff(args.session, **checks))
+            elif args.command == "panel-check":
+                print(json.dumps(panel_check(args.judge, args.reply, **checks), indent=2))
             elif args.command == "panel":
                 print(json.dumps(panel(args.judge, **checks), ensure_ascii=False, indent=2))
             elif args.command == "session-id":

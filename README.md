@@ -199,7 +199,20 @@ These patterns alone cannot establish bias or decide a pass. Use the judges' cra
 
 #### Collect a panel
 
-For two or three judges, prepare a separate packet pair and return session for each. Keep calibration replies separate from the current round. Once both replies arrive for each judge, run the following command with your session directories, current files and exact property.
+For two or three judges, prepare a separate packet pair and return session for each. Keep calibration replies separate from the current round.
+
+While waiting for replies, check the whole panel without opening any returned files. Supply each session once and add one `--reply` per file received so far, in any order. You can start with no replies.
+
+```sh
+python3 judge_returns.py panel-check \
+  --judge "$RETURNS_1" --judge "$RETURNS_2" \
+  --reply second-b.json --reply first-a.json --reply second-a.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+The `judges` rows follow the `--judge` order. Each lists received and missing packet names and the matching `replyNumbers`, counting from 1 in the `--reply` list. In the example, the second judge has files 1 and 3. The command shows no picks or observations and saves nothing. Include all received files each time. A duplicate or unrelated reply exits 1 without a report.
+
+When `complete` is true, group the files by those numbers and collect the results.
 
 ```sh
 python3 judge_returns.py panel \
