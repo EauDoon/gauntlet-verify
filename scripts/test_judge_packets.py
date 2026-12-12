@@ -125,6 +125,33 @@ class JudgePacketTest(unittest.TestCase):
             notes.write_bytes(invalid)
             self.returns(*args, code=1)
 
+    def test_each_reply_needs_one_pick_and_one_nonblank_observation(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        notes = self.work / "notes.md"
+        notes.write_bytes("\ufeff“Read” is direct.\r\n".encode())
+        other = self.work / "alternative.md"
+        other.write_text("A different reason.", encoding="utf-8")
+        form = session / "reply-1.json"
+        original = form.read_bytes()
+        args = ("respond", pair / "reader-1.json", form, "--pick", "A", "--notes", notes)
+        for extra in (("--pick=B",), ("--pick", "A"), ("--notes", other), (f"--notes={notes}",)):
+            with self.subTest(extra=extra):
+                self.returns(*args, *extra, code=1)
+        first = self.work / "first.json"
+        first.write_text(self.returns(*args), encoding="utf-8")
+        second = self.work / "second.json"
+        reply = json.loads((session / "reply-2.json").read_bytes())
+        reply.update(pick="unsure", observations="\ufeff \r\n")
+        second.write_text(json.dumps(reply), encoding="utf-8")
+        self.returns("collect", session, second, first, code=1)
+        reply["observations"] = "Both are direct."
+        second.write_text(json.dumps(reply), encoding="utf-8")
+        reads = json.loads(self.returns("collect", session, second, first))["reads"]
+        self.assertEqual([r["pick"] for r in reads], ["A", "unsure"])
+        self.assertEqual(reads[0]["observations"], notes.read_bytes().decode())
+        self.assertEqual(form.read_bytes(), original)
+
     def test_check_property_when_the_same_texts_are_judged_twice(self):
         prop = "Clarity of the résumé"
         pair = Path(self.run_helper(prop).stdout.strip())
