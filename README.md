@@ -212,7 +212,16 @@ python3 judge_returns.py panel-check \
 
 The `judges` rows follow the `--judge` order. Each lists received and missing packet names and the matching `replyNumbers`, counting from 1 in the `--reply` list. In the example, the second judge has files 1 and 3. The command shows no picks or observations and saves nothing. Include all received files each time. A duplicate or unrelated reply exits 1 without a report.
 
-When `complete` is true, group the files by those numbers and collect the results.
+When `complete` is true and you are ready to see the picks, change `panel-check` to `panel`. Supply the current paths to all replies in any order. The command matches each reply to its session and packet again, so earlier file numbers can change when you move or rename files.
+
+```sh
+python3 judge_returns.py panel \
+  --judge "$RETURNS_1" --judge "$RETURNS_2" \
+  --reply first-b.json --reply second-a.json --reply second-b.json --reply first-a.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+If any judge is missing a reply, `panel` exits 1 without showing any results. Use `panel-check` to see which packets are missing. If your replies are already grouped, you can still give both paths after each session. Use one form per command.
 
 ```sh
 python3 judge_returns.py panel \

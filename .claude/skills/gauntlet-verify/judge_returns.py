@@ -208,7 +208,7 @@ def panel_sessions(folders, **checks):
     return sessions
 
 
-def panel_check(folders, replies, **checks):
+def route_panel(folders, replies, **checks):
     sessions = panel_sessions(folders, **checks)
     # Keep the supplied file numbers so coordinators can group replies without reading them.
     require(len(replies) <= len(sessions) * len(PACKETS), "too many replies for the panel")
@@ -220,14 +220,28 @@ def panel_check(folders, replies, **checks):
         inbox[session][number] = reply
 
     judges = []
-    for session, (_, pins, _) in sessions.items():
+    for session, (key, pins, brief) in sessions.items():
         answers = inbox[session]
         reads = validate_answers(pins, session, answers.values())
-        judges.append({**progress(reads), "replyNumbers": list(answers)})
+        judges.append((key, session, brief[0], reads, list(answers)))
+    return judges
+
+
+def panel_check(folders, replies, **checks):
+    routed = route_panel(folders, replies, **checks)
+    judges = [{**progress(reads), "replyNumbers": numbers} for _, _, _, reads, numbers in routed]
     return {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
 
 
-def panel(groups, **checks):
+def panel(groups, *, replies=None, **checks):
+    if replies is not None:
+        require(all(len(group) == 1 for group in groups), "with --reply, supply only the session after each --judge")
+        routed = route_panel([group[0] for group in groups], replies, **checks)
+        require(all(len(reads) == len(PACKETS) for _, _, _, reads, _ in routed),
+                "both replies are required for every judge, use panel-check to see missing packets")
+        return {"judges": [report(key, session, prop, reads) for key, session, prop, reads, _ in routed]}
+
+    require(all(len(group) == 3 for group in groups), "supply a session and two replies per judge or use --reply")
     sessions = panel_sessions([group[0] for group in groups], **checks)
     judges = []
     for session, (_, first, second) in zip(sessions, groups):
@@ -282,8 +296,9 @@ if __name__ == "__main__":
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
     group = commands.add_parser("panel", help="collect two or three judges for the same comparison")
-    group.add_argument("--judge", action="append", required=True, nargs=3, type=Path,
-                       metavar=("SESSION", "FIRST", "SECOND"), help="one session and both replies per judge")
+    group.add_argument("--judge", action="append", required=True, nargs="+", type=Path, metavar="PATH",
+                       help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
+    group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
     pending.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
     pending.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
@@ -322,7 +337,7 @@ if __name__ == "__main__":
             elif args.command == "panel-check":
                 print(json.dumps(panel_check(args.judge, args.reply, **checks), indent=2))
             elif args.command == "panel":
-                print(json.dumps(panel(args.judge, **checks), ensure_ascii=False, indent=2))
+                print(json.dumps(panel(args.judge, replies=args.reply, **checks), ensure_ascii=False, indent=2))
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
