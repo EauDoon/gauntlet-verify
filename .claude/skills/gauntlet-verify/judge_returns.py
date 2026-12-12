@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 import uuid
@@ -109,6 +110,17 @@ def respond(packet_path, form_path, pick, notes_path, expected_session=None):
     return {"session": form["session"], "packetSha256": form["packetSha256"], "pick": pick, "observations": notes}
 
 
+def save_reply(path, reply):
+    # Publish only a complete reply. Two readers saving to the same path cannot overwrite each other.
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        pending = Path(folder) / "reply.json"
+        write_json(pending, reply)
+        try:
+            os.link(pending, path)
+        except FileExistsError:
+            raise ValueError(f"{path} already exists, choose a new reply filename") from None
+
+
 def read_session(folder, **checks):
     key, pins, prop = inspect_pair(folder.parent, **checks)
     session, _ = read_object(folder / "session.json")
@@ -171,6 +183,7 @@ if __name__ == "__main__":
         command.add_argument("--expect-session", action="append", help="match the ID supplied by the coordinator")
     answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
     answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
+    answer.add_argument("--out", action="append", type=Path, help="save the reply to a new file instead of printing it")
     checker = commands.add_parser("check", help="validate one or both replies without showing picks")
     checker.add_argument("session", type=Path)
     checker.add_argument("replies", type=Path, nargs="+")
@@ -193,7 +206,11 @@ if __name__ == "__main__":
         elif args.command == "respond":
             require(len(args.pick) == len(args.notes) == 1, "supply --pick and --notes only once each")
             reply = respond(args.packet, args.form, args.pick[0], args.notes[0], expected)
-            print(json.dumps(reply, ensure_ascii=False, indent=2))
+            if args.out:
+                require(len(args.out) == 1, "supply --out only once")
+                save_reply(args.out[0], reply)
+            else:
+                print(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
             for option in ("reference", "attempt", "property"):
