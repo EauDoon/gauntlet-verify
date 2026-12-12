@@ -65,6 +65,10 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def blank_form(session, packet_hash):
+    return {"session": session, "packetSha256": packet_hash, "pick": None, "observations": ""}
+
+
 def start(pair, *, reference=None, attempt=None, expected_property=None):
     _, pins, _ = inspect_pair(pair, reference=reference, attempt=attempt, expected_property=expected_property)
     session = uuid.uuid4().hex
@@ -72,9 +76,7 @@ def start(pair, *, reference=None, attempt=None, expected_property=None):
     try:
         write_json(folder / "session.json", {"session": session, "inputs": pins})
         for i, name in enumerate(PACKETS, 1):
-            write_json(folder / f"reply-{i}.json", {
-                "session": session, "packetSha256": pins["packetSha256"][name], "pick": None, "observations": "",
-            })
+            write_json(folder / f"reply-{i}.json", blank_form(session, pins["packetSha256"][name]))
     except BaseException:
         shutil.rmtree(folder)
         raise
@@ -129,6 +131,25 @@ def read_session(folder, **checks):
     return key, pins, prop, session["session"]
 
 
+def handoff(folder, **checks):
+    _, pins, _, session = read_session(folder, **checks)
+    out = Path(tempfile.mkdtemp(prefix="handoff-", dir=folder)).resolve()
+    try:
+        for i, name in enumerate(PACKETS, 1):
+            packet = (folder.parent / name).read_bytes()
+            packet_hash = pins["packetSha256"][name]
+            require(digest(packet) == packet_hash, f"{name} changed while preparing the handoff")
+            reader = out / f"reader-{i}"
+            reader.mkdir()
+            (reader / name).write_bytes(packet)
+            # The coordinator's copy may already contain a reader's observations.
+            write_json(reader / f"reply-{i}.json", blank_form(session, packet_hash))
+    except BaseException:
+        shutil.rmtree(out)
+        raise
+    return out
+
+
 def validate_replies(folder, replies, **checks):
     key, pins, prop, session_id = read_session(folder, **checks)
     by_hash = {value: name for name, value in pins["packetSha256"].items()}
@@ -175,6 +196,8 @@ if __name__ == "__main__":
     starter.add_argument("pair", type=Path)
     identifier = commands.add_parser("session-id", help="check the selected session and print its ID for the readers")
     identifier.add_argument("session", type=Path)
+    export = commands.add_parser("handoff", help="prepare separate reader folders for an existing session")
+    export.add_argument("session", type=Path)
     viewer = commands.add_parser("view", help="check a packet and blank form before reading the blind comparison")
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
     for command in (viewer, answer):
@@ -190,7 +213,7 @@ if __name__ == "__main__":
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
-    for command in (starter, identifier, checker, reader):
+    for command in (starter, identifier, export, checker, reader):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
@@ -220,6 +243,8 @@ if __name__ == "__main__":
                     checks["expected_property" if option == "property" else option] = values[0]
             if args.command == "start":
                 print(start(args.pair, **checks))
+            elif args.command == "handoff":
+                print(handoff(args.session, **checks))
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
