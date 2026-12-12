@@ -125,6 +125,30 @@ class JudgePacketTest(unittest.TestCase):
             notes.write_bytes(invalid)
             self.returns(*args, code=1)
 
+    def test_start_checks_current_sources_before_creating_any_return_forms(self):
+        pair = Path(self.run_helper().stdout.strip())
+        original = {path.name: path.read_bytes() for path in pair.iterdir()}
+        args = ("start", pair, "--attempt", self.attempt, "--reference", self.reference)
+        for partial in (args[:4], args[:2] + args[4:], args + args[2:4], args + args[4:]):
+            self.returns(*partial, code=1)
+        self.returns("start", pair, "--reference", self.attempt, "--attempt", self.reference, code=1)
+        for path, revised in ((self.attempt, b"An updated opening.\n"),
+                              (self.reference, self.reference.read_bytes().replace(b"\r\n", b"\n"))):
+            previous = path.read_bytes()
+            path.write_bytes(revised)
+            self.returns(*args, code=1)
+            self.assertEqual(path.read_bytes(), revised)
+            path.write_bytes(previous)
+        self.assertEqual({path.name: path.read_bytes() for path in pair.iterdir()}, original)
+
+        session = Path(self.returns(*args).strip())
+        for i in (1, 2):
+            form = json.loads((session / f"reply-{i}.json").read_bytes())
+            self.assertEqual(form["packetSha256"], hashlib.sha256(original[f"reader-{i}.json"]).hexdigest())
+            self.assertIsNone(form["pick"])
+            self.assertNotIn("PRIVATE-", json.dumps(form))
+        self.assertNotEqual(Path(self.returns("start", pair).strip()), session)
+
     def test_collect_against_the_current_sources_only_when_both_match(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())

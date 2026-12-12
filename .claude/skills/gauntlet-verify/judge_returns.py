@@ -28,7 +28,8 @@ def read_object(path):
     return value, digest(raw)
 
 
-def inspect_pair(pair):
+def inspect_pair(pair, *, reference=None, attempt=None):
+    require((reference is None) == (attempt is None), "supply --reference and --attempt together")
     key, key_hash = read_object(pair / "operator-key.json")
     positions = key.get("attemptPosition")
     hashes = key.get("sha256")
@@ -36,6 +37,10 @@ def inspect_pair(pair):
             and [positions[name] for name in PACKETS] in (["A", "B"], ["B", "A"]), "invalid order in operator key")
     require(isinstance(hashes, dict) and set(hashes) == {"attempt", "reference"}
             and hashes["attempt"] != hashes["reference"], "invalid source hashes in operator key")
+    if reference is not None:
+        for role, path in (("reference", reference), ("attempt", attempt)):
+            require(digest(path.read_bytes()) == hashes[role],
+                    f"the current {role} differs from the text in the packets")
     packet_hashes = {}
     brief = None
     for name in PACKETS:
@@ -56,8 +61,8 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def start(pair):
-    _, pins, _ = inspect_pair(pair)
+def start(pair, *, reference=None, attempt=None):
+    _, pins, _ = inspect_pair(pair, reference=reference, attempt=attempt)
     session = uuid.uuid4().hex
     folder = Path(tempfile.mkdtemp(prefix="returns-", dir=pair)).resolve()
     try:
@@ -84,12 +89,7 @@ def respond(packet_path, form_path, pick, notes_path):
 
 
 def collect(folder, replies, *, reference=None, attempt=None):
-    require((reference is None) == (attempt is None), "supply --reference and --attempt together")
-    key, pins, prop = inspect_pair(folder.parent)
-    if reference is not None:
-        for role, path in (("reference", reference), ("attempt", attempt)):
-            require(digest(path.read_bytes()) == key["sha256"][role],
-                    f"the current {role} differs from the text the judges read")
+    key, pins, prop = inspect_pair(folder.parent, reference=reference, attempt=attempt)
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
@@ -117,7 +117,8 @@ def collect(folder, replies, *, reference=None, attempt=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("start", help="create two response forms inside an existing pair").add_argument("pair", type=Path)
+    starter = commands.add_parser("start", help="create two response forms inside an existing pair")
+    starter.add_argument("pair", type=Path)
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
     answer.add_argument("packet", type=Path)
     answer.add_argument("form", type=Path)
@@ -126,21 +127,23 @@ if __name__ == "__main__":
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
-    reader.add_argument("--reference", action="append", type=Path, help="check the original reference together with --attempt")
-    reader.add_argument("--attempt", action="append", type=Path, help="check the current draft together with --reference")
+    for command in (starter, reader):
+        command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
+        command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
     args = parser.parse_args()
     try:
-        if args.command == "start":
-            print(start(args.pair))
-        elif args.command == "respond":
+        if args.command == "respond":
             print(json.dumps(respond(args.packet, args.form, args.pick, args.notes), ensure_ascii=False, indent=2))
         else:
+            sources = {}
             for option in ("reference", "attempt"):
                 paths = getattr(args, option)
-                require(not paths or len(paths) == 1, f"supply --{option} only once")
-            report = collect(args.session, args.replies,
-                             reference=args.reference[0] if args.reference else None,
-                             attempt=args.attempt[0] if args.attempt else None)
-            print(json.dumps(report, ensure_ascii=False, indent=2))
+                if paths:
+                    require(len(paths) == 1, f"supply --{option} only once")
+                    sources[option] = paths[0]
+            if args.command == "start":
+                print(start(args.pair, **sources))
+            else:
+                print(json.dumps(collect(args.session, args.replies, **sources), ensure_ascii=False, indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"judge returns: {error}\n")
