@@ -461,6 +461,41 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual({p: p.read_bytes() for p in self.work.rglob("*") if p.is_file()}, snapshot)
         self.returns("check", session, saved)
 
+    def test_coordinator_can_pin_a_reissued_session_before_handoff_or_collection(self):
+        def completed(pair):
+            session = Path(self.returns("start", pair).strip())
+            paths = [session / f"reply-{i}.json" for i in (1, 2)]
+            for path in paths:
+                reply = dict(json.loads(path.read_bytes()), pick="A", observations="Private notes")
+                path.write_text(json.dumps(reply), encoding="utf-8")
+            return [session, *paths]
+
+        pair = Path(self.run_helper().stdout.strip())
+        old, current = completed(pair), completed(pair)
+        other = completed(Path(self.run_helper().stdout.strip()))
+        pin = ["--expect-session", self.returns("session-id", current[0]).strip()]
+        second = ["--expect-session", self.returns("session-id", other[0]).strip()]
+        for command in ("check", "collect"):
+            self.assertEqual(self.returns(command, *current, *pin), self.returns(command, *current))
+            self.returns(command, *old, *pin, code=1)
+            self.returns(command, *current, *pin, *pin, code=1)
+        before = set(old[0].iterdir())
+        self.returns("handoff", old[0], *pin, code=1)
+        self.assertEqual(set(old[0].iterdir()), before)
+        handoff = Path(self.returns("handoff", current[0], *pin).strip())
+        self.assertEqual(json.loads((handoff / "reader-1/reply-1.json").read_bytes())["session"], pin[1])
+
+        for command in ("panel-check", "panel"):
+            def inbox(group):
+                return [command, "--judge", other[0], "--judge", group[0]] + [
+                    arg for path in [*group[1:], *other[1:]] for arg in ("--reply", path)]
+            self.assertEqual(self.returns(*inbox(current), *second, *pin), self.returns(*inbox(current)))
+            self.returns(*inbox(current), *second, code=1)
+            message = self.returns(*inbox(old), *second, *pin, code=1)
+            self.assertIn("--judge 2", message)
+            self.assertNotIn(pin[1], message)
+            self.assertNotIn("Private notes", message)
+
     def test_reader_can_pin_the_reissued_session_for_the_same_packet(self):
         pair = Path(self.run_helper().stdout.strip())
         old = Path(self.returns("start", pair).strip())
