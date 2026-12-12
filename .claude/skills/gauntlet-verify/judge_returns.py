@@ -80,6 +80,10 @@ def start(pair, *, reference=None, attempt=None, expected_property=None):
     return folder
 
 
+def require_observations(notes):
+    require(isinstance(notes, str) and notes.removeprefix("\ufeff").strip(), "include the reader's observations")
+
+
 def respond(packet_path, form_path, pick, notes_path):
     _, packet_hash = read_object(packet_path)
     form, _ = read_object(form_path)
@@ -87,7 +91,7 @@ def respond(packet_path, form_path, pick, notes_path):
     require(isinstance(form.get("session"), str) and form["session"], "the return form has no session")
     require("pick" in form and form["pick"] is None and form.get("observations") == "", "use a blank return form")
     notes = notes_path.read_bytes().decode("utf-8")
-    require(notes.removeprefix("\ufeff").strip(), "include the reader's observations")
+    require_observations(notes)
     return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
 
 
@@ -109,7 +113,7 @@ def collect(folder, replies, *, reference=None, attempt=None, expected_property=
         pick = reply.get("pick")
         observations = reply.get("observations")
         require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
-        require(isinstance(observations, str) and observations.strip(), "include the reader's observations")
+        require_observations(observations)
         source = "undetermined"
         if pick != "unsure":
             source = "attempt" if pick == key["attemptPosition"][name] else "reference"
@@ -126,8 +130,8 @@ if __name__ == "__main__":
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
     answer.add_argument("packet", type=Path)
     answer.add_argument("form", type=Path)
-    answer.add_argument("--pick", required=True, choices=("A", "B", "unsure"))
-    answer.add_argument("--notes", required=True, type=Path, help="UTF-8 file containing your observations")
+    answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
+    answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
@@ -138,7 +142,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         if args.command == "respond":
-            print(json.dumps(respond(args.packet, args.form, args.pick, args.notes), ensure_ascii=False, indent=2))
+            require(len(args.pick) == len(args.notes) == 1, "supply --pick and --notes only once each")
+            reply = respond(args.packet, args.form, args.pick[0], args.notes[0])
+            print(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
             for option in ("reference", "attempt", "property"):
