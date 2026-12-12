@@ -114,6 +114,8 @@ python3 judge_packets.py --reference reference.md --attempt draft.md \
   --property "$PROPERTY" --out-parent .
 ```
 
+The helper skips creating packets when the texts are identical after ignoring a leading UTF-8 byte order mark and treating CRLF, CR and LF as the same line break. Indentation, extra lines and wording still count. For distinct texts it keeps the original bytes and hashes.
+
 Supply each option once. To change a saved command, replace the old value. A repeated option exits 1 before writing any packets, even when the values match. On success the command prints a new directory. The two reader packets contain the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
 
 Set `PAIR` to that directory. Before handing out the packets, check both files and the comparison property against the saved pair. This keeps a review of tone separate from a review of clarity on the same texts.
