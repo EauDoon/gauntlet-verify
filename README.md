@@ -106,22 +106,24 @@ Before reviewers start, the assistant records a limit in rounds or tokens. It te
 
 A fresh reviewer compares your work with the reference and names the gaps an edit could fix. Blind judges see the pair in both orders. They distinguish differences in craft, such as a confusing price comparison, from clues such as a familiar brand. Each round saves a version. If progress stalls or the budget runs out, you get the best version so far and the gaps still open.
 
-For two UTF-8 texts, the current source install includes a local packet helper. Run this command from the skill directory with Python 3.9 or later.
+For two UTF-8 texts, use the Python helpers in the [source skill directory](.claude/skills/gauntlet-verify/). The v1.1.0 release ZIP contains the skill instructions only. Run these commands from the source skill directory with Python 3.9 or later.
 
 ```sh
+PROPERTY="Clarity of the first instruction"
 python3 judge_packets.py --reference reference.md --attempt draft.md \
-  --property "Clarity of the first instruction" --out-parent .
+  --property "$PROPERTY" --out-parent .
 ```
 
 The command prints a new directory. The two reader packets contain the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
 
-Set `PAIR` to that directory. Before handing out the packets, check both files against the saved pair and create the response forms.
+Set `PAIR` to that directory. Before handing out the packets, check both files and the comparison property against the saved pair. This keeps a review of tone separate from a review of clarity on the same texts.
 
 ```sh
-RETURNS=$(python3 judge_returns.py start "$PAIR" --reference reference.md --attempt draft.md)
+RETURNS=$(python3 judge_returns.py start "$PAIR" --reference reference.md --attempt draft.md \
+  --property "$PROPERTY")
 ```
 
-If either file changed, the command exits 1 without creating a session. Prepare a new pair for the current files before sending anything. For a saved comparison with no source files available, omit both paths to create forms from the packets alone.
+If either file changed or the property differs, the command exits 1 without creating a session. Choose the right pair or prepare a new one before handoff. On both `start` and `collect`, `--property` checks the exact wording, including case and spacing. You can omit it or use it alone when the original files are unavailable.
 
 Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
 
@@ -135,7 +137,7 @@ After both replies arrive, check that the judges read the files you are about to
 
 ```sh
 python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json \
-  --reference reference.md --attempt draft.md
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
 ```
 
 Supply both paths to check the exact bytes, including line endings. If either text changed, the command exits 1 without printing picks. Restore the reviewed versions or prepare a new pair for the revised texts. To read a past result using only its saved packets, key, session and replies, omit both paths.

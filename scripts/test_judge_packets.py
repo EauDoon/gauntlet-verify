@@ -125,6 +125,32 @@ class JudgePacketTest(unittest.TestCase):
             notes.write_bytes(invalid)
             self.returns(*args, code=1)
 
+    def test_check_property_when_the_same_texts_are_judged_twice(self):
+        prop = "Clarity of the résumé"
+        pair = Path(self.run_helper(prop).stdout.strip())
+        other = Path(self.run_helper("Tone of the opening").stdout.strip())
+        paths = ("--reference", self.reference, "--attempt", self.attempt)
+        expected = ("--property", prop)
+        original = {p.name: p.read_bytes() for p in other.iterdir()}
+        self.returns("start", other, *paths, *expected, code=1)
+        self.assertEqual({p.name: p.read_bytes() for p in other.iterdir()}, original)
+        self.returns("start", pair, *expected, *expected, code=1)
+        self.returns("start", pair, "--property", " ", code=1)
+        session = Path(self.returns("start", pair, *paths, *expected).strip())
+        replies = [session / f"reply-{i}.json" for i in (1, 2)]
+        for reply in replies:
+            form = json.loads(reply.read_bytes())
+            form.update(pick="unsure", observations="Both openings give the same direction.")
+            reply.write_bytes(json.dumps(form).encode("utf-8-sig"))
+        args = ("collect", session, *reversed(replies))
+        baseline = self.returns(*args)
+        self.assertEqual(json.loads(baseline)["property"], prop)
+        self.returns(*args, *paths, "--property", "Tone of the opening", code=1)
+        self.returns(*args, "--property", prop.lower(), code=1)
+        self.returns(*args, *expected, *expected, code=1)
+        self.assertEqual(self.returns(*args, *paths, *expected), baseline)
+        self.assertEqual(self.returns(*args, *expected), baseline)
+
     def test_start_checks_current_sources_before_creating_any_return_forms(self):
         pair = Path(self.run_helper().stdout.strip())
         original = {path.name: path.read_bytes() for path in pair.iterdir()}
