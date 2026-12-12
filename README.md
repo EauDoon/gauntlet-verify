@@ -197,6 +197,19 @@ The two completed files can arrive in either order. The report maps each pick ba
 
 These patterns alone cannot establish bias or decide a pass. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
 
+#### Collect a panel
+
+For two or three judges, prepare a separate packet pair and return session for each. Keep calibration replies separate from the current round. Once both replies arrive for each judge, run the following command with your session directories, current files and exact property.
+
+```sh
+python3 judge_returns.py panel \
+  --judge "$RETURNS_1" first-a.json first-b.json \
+  --judge "$RETURNS_2" second-a.json second-b.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+Add a third `--judge` for a third judge. Each entry in `judges` is a complete `collect` report in the order supplied. A repeated packet directory or session, mismatched texts or instructions, a different property or an invalid reply stops the whole command without printing picks. Review both observations for every judge. The coordinator still checks that judges were independent and that each session belongs to this round.
+
 ```mermaid
 flowchart LR
     N["Name the bar,<br/>write the ceiling"] --> C["Isolated<br/>critic"]
