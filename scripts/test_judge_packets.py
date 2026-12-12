@@ -26,10 +26,10 @@ class JudgePacketTest(unittest.TestCase):
         self.output = self.work / "runs"
         self.output.mkdir()
 
-    def run_helper(self, prop="Clarity of the instruction"):
+    def run_helper(self, prop="Clarity of the instruction", *extra):
         return subprocess.run(
             [sys.executable, self.installed / "judge_packets.py", "--reference", self.reference,
-             "--attempt", self.attempt, "--property", prop, "--out-parent", self.output],
+             "--attempt", self.attempt, "--property", prop, "--out-parent", self.output, *extra],
             capture_output=True, text=True, cwd=self.work,
         )
 
@@ -56,6 +56,23 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertNotEqual(first.stdout, second.stdout)
         self.assertEqual(json.loads((folder / "operator-key.json").read_text()), key)
+
+    def test_repeated_packet_options_leave_both_destinations_empty(self):
+        other = self.work / "other.md"
+        other.write_text("A third draft.", encoding="utf-8")
+        alternate = self.work / "alternate"
+        alternate.mkdir()
+        for option, value in (("reference", other), ("attempt", other), ("property", "Tone"),
+                              ("property", "Clarity"), ("out-parent", alternate)):
+            for args in ((f"--{option}", value), (f"--{option}={value}",)):
+                with self.subTest(args=args):
+                    result = self.run_helper("Clarity", *args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(f"--{option} only once", result.stderr)
+                    self.assertEqual(list(self.output.iterdir()), [])
+                    self.assertEqual(list(alternate.iterdir()), [])
+        self.assertEqual(self.run_helper("Clarity").returncode, 0)
 
     def test_unusable_inputs_leave_no_packet_set(self):
         for data in (self.reference.read_bytes(), b" ", b"\xff"):
