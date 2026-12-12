@@ -83,8 +83,8 @@ def start(pair, *, reference=None, attempt=None, expected_property=None):
     return folder
 
 
-def require_observations(notes):
-    require(isinstance(notes, str) and notes.removeprefix("\ufeff").strip(), "include the reader's observations")
+def require_observations(notes, prefix=""):
+    require(isinstance(notes, str) and notes.removeprefix("\ufeff").strip(), prefix + "include the reader's observations")
 
 
 def read_handoff(packet_path, form_path, expected_session=None):
@@ -150,26 +150,37 @@ def handoff(folder, **checks):
     return out
 
 
+def grouped_answers(paths):
+    for path in paths:
+        yield None, read_object(path)[0]
+
+
 def validate_answers(pins, session_id, answers):
     by_hash = {value: name for name, value in pins["packetSha256"].items()}
     reads = {}
-    for reply in answers:
-        require(reply.get("session") == session_id, "reply belongs to another return session")
+    first = {}
+    for number, reply in answers:
+        prefix = f"--reply {number}: " if number is not None else ""
+        require(reply.get("session") == session_id, prefix + "reply belongs to another return session")
         pin = reply.get("packetSha256")
-        require(isinstance(pin, str) and pin in by_hash, "reply refers to a different packet")
+        require(isinstance(pin, str) and pin in by_hash, prefix + "reply refers to a different packet")
         name = by_hash[pin]
-        require(name not in reads, "both replies concern the same packet")
+        if name in reads:
+            if number is not None:
+                raise ValueError(prefix + f"same packet as --reply {first[name]}")
+            raise ValueError("both replies concern the same packet")
         pick = reply.get("pick")
         observations = reply.get("observations")
-        require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
-        require_observations(observations)
+        require(pick in ("A", "B", "unsure"), prefix + "pick must be A, B or unsure")
+        require_observations(observations, prefix)
+        first[name] = number
         reads[name] = (pick, observations)
     return reads
 
 
 def validate_replies(folder, replies, **checks):
     key, pins, brief, session_id = read_session(folder, **checks)
-    reads = validate_answers(pins, session_id, (read_object(path)[0] for path in replies))
+    reads = validate_answers(pins, session_id, grouped_answers(replies))
     return key, session_id, brief, reads
 
 
@@ -214,15 +225,22 @@ def route_panel(folders, replies, **checks):
     require(len(replies) <= len(sessions) * len(PACKETS), "too many replies for the panel")
     inbox = {session: {} for session in sessions}
     for number, path in enumerate(replies, 1):
-        reply, _ = read_object(path)
+        try:
+            reply, _ = read_object(path)
+        except OSError as error:
+            raise ValueError(f"--reply {number}: {error.strerror}") from None
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ValueError(f"--reply {number}: invalid JSON") from None
+        except ValueError:
+            raise ValueError(f"--reply {number}: expected a JSON object") from None
         session = reply.get("session")
-        require(isinstance(session, str) and session in inbox, "reply belongs to another panel")
+        require(isinstance(session, str) and session in inbox, f"--reply {number}: reply belongs to another panel")
         inbox[session][number] = reply
 
     judges = []
     for session, (key, pins, brief) in sessions.items():
         answers = inbox[session]
-        reads = validate_answers(pins, session, answers.values())
+        reads = validate_answers(pins, session, answers.items())
         judges.append((key, session, brief[0], reads, list(answers)))
     return judges
 
@@ -246,7 +264,7 @@ def panel(groups, *, replies=None, **checks):
     judges = []
     for session, (_, first, second) in zip(sessions, groups):
         key, pins, brief = sessions[session]
-        reads = validate_answers(pins, session, (read_object(path)[0] for path in (first, second)))
+        reads = validate_answers(pins, session, grouped_answers((first, second)))
         judges.append(report(key, session, brief[0], reads))
     return {"judges": judges}
 
