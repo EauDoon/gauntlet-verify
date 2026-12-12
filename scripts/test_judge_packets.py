@@ -125,6 +125,39 @@ class JudgePacketTest(unittest.TestCase):
             notes.write_bytes(invalid)
             self.returns(*args, code=1)
 
+    def test_collect_against_the_current_sources_only_when_both_match(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        replies = [session / f"reply-{i}.json" for i in (1, 2)]
+        for path in replies:
+            form = json.loads(path.read_bytes())
+            form.update(pick="A", observations="First instruction stands out.")
+            path.write_bytes(json.dumps(form).encode("utf-8-sig"))
+        args = ("collect", session, *reversed(replies))
+        original = self.returns(*args)
+        reference = self.work / "copy of reference.md"
+        shutil.copyfile(self.reference, reference)
+        checked = (*args, "--reference", reference, "--attempt", self.attempt)
+        self.assertEqual(self.returns(*checked), original)
+        self.returns(*args, "--attempt", self.attempt, code=1)
+        self.returns(*args, "--reference", reference, code=1)
+        self.returns(*args, "--reference", self.attempt, "--attempt", reference, code=1)
+        self.returns(*checked, "--attempt", self.attempt, code=1)
+        self.returns(*checked, "--reference", self.reference, code=1)
+        for path, replacement in ((reference, reference.read_bytes().replace(b"\r\n", b"\n")),
+                                  (self.attempt, b"Read the red line.\n"),
+                                  (self.attempt, b"\xef\xbb\xbf" + self.attempt.read_bytes())):
+            with self.subTest(replacement=replacement):
+                saved = path.read_bytes()
+                path.write_bytes(replacement)
+                self.returns(*checked, code=1)
+                self.assertEqual(path.read_bytes(), replacement)
+                path.write_bytes(saved)
+        self.assertEqual(self.returns(*checked), original)
+        reference.unlink()
+        self.returns(*checked, code=1)
+        self.assertEqual(self.returns(*args), original)
+
     def test_collect_editor_marked_returns_without_changing_packet_identity(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
