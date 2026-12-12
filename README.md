@@ -171,6 +171,8 @@ python3 judge_returns.py respond reader-1.json reply-1.json --expect-session "$S
 
 A different ID stops the command before it prints the comparison or reply. Ask for the current blank form. Without `--expect-session`, the reader checks only the packet and form. Starting another session leaves earlier sessions available for separate reviews.
 
+As coordinator, save the ID when you issue the forms. Add `--expect-session "$SESSION_ID"` to `handoff`, `check` or `collect` to catch a restored folder from an earlier run of the same comparison. A mismatched ID stops the command before it creates a handoff or prints a report. Use the ID saved at issue time, since asking the restored folder for its own ID would also accept the earlier run.
+
 Check a reply as soon as it arrives, even if the other reader is still working.
 
 ```sh
@@ -200,6 +202,8 @@ These patterns alone cannot establish bias or decide a pass. Use the judges' cra
 #### Collect a panel
 
 For two or three judges, prepare a separate packet pair and return session for each. Keep calibration replies separate from the current round.
+
+To check the intended sessions on `panel-check` or either form of `panel`, supply one `--expect-session` per `--judge` in judge order. For two judges, add `--expect-session "$ID_1" --expect-session "$ID_2"`. Reorder the IDs when you reorder judges. Reply file order has no effect on this check. Omit all IDs for a review using only the saved folders.
 
 While waiting for replies, check the whole panel without opening any returned files. Supply each session once and add one `--reply` per file received so far, in any order. You can start with no replies.
 
