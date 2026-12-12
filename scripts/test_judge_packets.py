@@ -174,6 +174,42 @@ class JudgePacketTest(unittest.TestCase):
         self.attempt.write_text("Updated draft.", encoding="utf-8")
         self.returns("check", session, first, *checks, code=1)
 
+    def test_handoff_recovers_a_blank_without_invalidating_the_first_reply(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        checks = ["--reference", self.reference, "--attempt", self.attempt, "--property", "Clarity of the instruction"]
+        pin = ["--expect-session", self.returns("session-id", session).strip()]
+        first, missing = session / "reply-1.json", session / "reply-2.json"
+        expected = [first.read_bytes(), missing.read_bytes()]
+        completed = dict(json.loads(expected[0]), pick="A", observations="Already reviewed.")
+        first.write_text(json.dumps(completed), encoding="utf-8")
+        missing.rename(self.work / "misplaced.json")
+
+        out = Path(self.returns("handoff", session, *checks).strip())
+        self.assertEqual({p.name for p in out.iterdir()}, {"reader-1", "reader-2"})
+        for i in (1, 2):
+            folder = out / f"reader-{i}"
+            packet, form = folder / f"reader-{i}.json", folder / f"reply-{i}.json"
+            self.assertEqual(set(folder.iterdir()), {packet, form})
+            self.assertEqual(packet.read_bytes(), (pair / packet.name).read_bytes())
+            self.assertEqual(form.read_bytes(), expected[i - 1])
+            self.returns("view", packet, form, *pin)
+        self.assertEqual(json.loads(first.read_bytes()), completed)
+        self.assertFalse(missing.exists())
+        notes = self.work / "notes.md"
+        notes.write_text("Clearer.", encoding="utf-8")
+        second = self.work / "second.json"
+        self.returns("respond", packet, form, *pin, "--pick", "B", "--notes", notes, "--out", second)
+        report = json.loads(self.returns("collect", session, second, first, *checks))
+        self.assertEqual([r["pick"] for r in report["reads"]], ["A", "B"])
+        self.assertNotEqual(Path(self.returns("handoff", session).strip()), out)
+
+        before = set(session.iterdir())
+        self.returns("handoff", session, "--property", "Tone", code=1)
+        self.attempt.write_text("A later revision.", encoding="utf-8")
+        self.returns("handoff", session, *checks, code=1)
+        self.assertEqual(set(session.iterdir()), before)
+
     def test_save_reply_preserves_previous_work_on_retry(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
