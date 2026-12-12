@@ -84,15 +84,27 @@ def require_observations(notes):
     require(isinstance(notes, str) and notes.removeprefix("\ufeff").strip(), "include the reader's observations")
 
 
-def respond(packet_path, form_path, pick, notes_path):
-    _, packet_hash = read_object(packet_path)
+def read_handoff(packet_path, form_path):
+    packet, packet_hash = read_object(packet_path)
     form, _ = read_object(form_path)
     require(form.get("packetSha256") == packet_hash, "the return form does not belong to the packet you read")
     require(isinstance(form.get("session"), str) and form["session"], "the return form has no session")
     require("pick" in form and form["pick"] is None and form.get("observations") == "", "use a blank return form")
+    require(all(isinstance(packet.get(k), str) for k in ("property", "instructions", "A", "B")),
+            "incomplete reader packet")
+    return packet, form
+
+
+def view(packet_path, form_path):
+    packet, _ = read_handoff(packet_path, form_path)
+    return "\n\n".join((packet["property"], packet["instructions"], "A", packet["A"], "B", packet["B"]))
+
+
+def respond(packet_path, form_path, pick, notes_path):
+    _, form = read_handoff(packet_path, form_path)
     notes = notes_path.read_bytes().decode("utf-8")
     require_observations(notes)
-    return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
+    return {"session": form["session"], "packetSha256": form["packetSha256"], "pick": pick, "observations": notes}
 
 
 def validate_replies(folder, replies, *, reference=None, attempt=None, expected_property=None):
@@ -143,9 +155,11 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     starter = commands.add_parser("start", help="create two response forms inside an existing pair")
     starter.add_argument("pair", type=Path)
+    viewer = commands.add_parser("view", help="check a packet and blank form before reading the blind comparison")
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
-    answer.add_argument("packet", type=Path)
-    answer.add_argument("form", type=Path)
+    for command in (viewer, answer):
+        command.add_argument("packet", type=Path)
+        command.add_argument("form", type=Path)
     answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
     answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
     checker = commands.add_parser("check", help="validate one or both replies without showing picks")
@@ -160,7 +174,9 @@ if __name__ == "__main__":
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
     args = parser.parse_args()
     try:
-        if args.command == "respond":
+        if args.command == "view":
+            print(view(args.packet, args.form))
+        elif args.command == "respond":
             require(len(args.pick) == len(args.notes) == 1, "supply --pick and --notes only once each")
             reply = respond(args.packet, args.form, args.pick[0], args.notes[0])
             print(json.dumps(reply, ensure_ascii=False, indent=2))
