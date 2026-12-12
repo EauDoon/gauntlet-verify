@@ -74,6 +74,32 @@ class JudgePacketTest(unittest.TestCase):
                     self.assertEqual(list(alternate.iterdir()), [])
         self.assertEqual(self.run_helper("Clarity").returncode, 0)
 
+    def test_editor_format_alone_does_not_create_a_blind_pair(self):
+        original = self.reference.read_bytes()
+        lf = original.replace(b"\r\n", b"\n")
+        bom = b"\xef\xbb\xbf"
+        for data in (lf, bom + original, bom + lf, lf.replace(b"\n", b"\r")):
+            with self.subTest(data=data):
+                self.attempt.write_bytes(data)
+                result = self.run_helper()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("identical", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(list(self.output.iterdir()), [])
+
+        self.reference.write_bytes(bom + lf)
+        self.attempt.write_bytes(original)
+        self.assertEqual(self.run_helper().returncode, 1)
+        for changed in (lf.replace(b"Read", b"  Read"), lf.replace(b"Read", b"\nRead"), lf + b"\n"):
+            with self.subTest(changed=changed):
+                self.attempt.write_bytes(changed)
+                result = self.run_helper()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                pair = Path(result.stdout.strip())
+                key = json.loads((pair / "operator-key.json").read_bytes())
+                self.assertEqual(key["sha256"]["reference"], hashlib.sha256(bom + lf).hexdigest())
+                self.assertEqual(key["sha256"]["attempt"], hashlib.sha256(changed).hexdigest())
+
     def test_unusable_inputs_leave_no_packet_set(self):
         for data in (self.reference.read_bytes(), b" ", b"\xff"):
             with self.subTest(data=data):

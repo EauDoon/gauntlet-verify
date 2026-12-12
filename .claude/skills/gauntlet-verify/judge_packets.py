@@ -18,6 +18,11 @@ INSTRUCTIONS = (
 )
 
 
+def comparison_text(text):
+    # Ignore editor conventions only for duplicate detection. Packets retain the source bytes.
+    return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def prepare(reference, attempt, property_name, out_parent):
     if not property_name.strip():
         raise ValueError("name the single property to compare")
@@ -30,8 +35,8 @@ def prepare(reference, attempt, property_name, out_parent):
             raise ValueError(f"the {role} is blank")
         texts[role] = text
         digests[role] = hashlib.sha256(raw).hexdigest()
-    if texts["reference"] == texts["attempt"]:
-        raise ValueError("the two texts are identical")
+    if comparison_text(texts["reference"]) == comparison_text(texts["attempt"]):
+        raise ValueError("the two texts are identical apart from any UTF-8 marker or line-ending style")
 
     roles = ["reference", "attempt"]
     random.shuffle(roles)
