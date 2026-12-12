@@ -113,15 +113,17 @@ python3 judge_packets.py --reference reference.md --attempt draft.md \
   --property "Clarity of the first instruction" --out-parent .
 ```
 
-The command prints a new directory. Give `reader-1.json` to one fresh judging context and `reader-2.json` to another. Each gets the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
+The command prints a new directory. The two reader packets contain the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
 
-To collect picks, set `PAIR` to that directory. Create the response forms before handing out the packets.
+Set `PAIR` to that directory. Before handing out the packets, check both files against the saved pair and create the response forms.
 
 ```sh
-RETURNS=$(python3 judge_returns.py start "$PAIR")
+RETURNS=$(python3 judge_returns.py start "$PAIR" --reference reference.md --attempt draft.md)
 ```
 
-Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
+If either file changed, the command exits 1 without creating a session. Prepare a new pair for the current files before sending anything. For a saved comparison with no source files available, omit both paths to create forms from the packets alone.
+
+Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
 
 Readers with the helper can check the exact packet against the supplied form while preparing their reply. Save observations in a UTF-8 file, choose `A`, `B` or `unsure`, and run the following command with the received files. It prints a completed form only when the packet matches. Return the output to the coordinator.
 
