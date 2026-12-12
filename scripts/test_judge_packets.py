@@ -169,6 +169,47 @@ class JudgePacketTest(unittest.TestCase):
                         expected = {"pattern": "same-position", "position": first}
                     self.assertEqual(report["orderCheck"], expected)
 
+    def test_panel_collects_only_distinct_judges_reading_the_same_pair_and_brief(self):
+        def judge(name, prop="Clarity", pair=None):
+            if not pair:
+                pair = Path(self.run_helper(prop).stdout.strip())
+            session = Path(self.returns("start", pair).strip())
+            replies = []
+            for i in (1, 2):
+                form = session / f"reply-{i}.json"
+                reply = dict(json.loads(form.read_bytes()), pick="unsure" if i == 2 else "B", observations=name)
+                form.write_text(json.dumps(reply), encoding="utf-8")
+                replies.append(form)
+            return [session, *reversed(replies)]
+
+        def panel(*groups, code=0, checks=()):
+            args = [arg for group in groups for arg in ("--judge", *group)]
+            return self.returns("panel", *args, *checks, code=code)
+
+        a, b, c = [judge(name) for name in ("first", "second", "third")]
+        checks = ("--reference", self.reference, "--attempt", self.attempt, "--property", "Clarity")
+        for groups in ((b, a), (a, b, c)):
+            individual = [json.loads(self.returns("collect", *group)) for group in groups]
+            self.assertEqual(json.loads(panel(*groups, checks=checks)), {"judges": individual})
+        panel(a, code=1)
+        panel(a, b, c, a, code=1)
+        panel(a, a, code=1)
+        panel(a, judge("repeat", pair=a[0].parent), code=1)
+        panel(a, [b[0], b[1], c[2]], code=1)
+        panel(a, judge("other", "Tone"), code=1)
+        alternate = Path(self.run_helper("Clarity").stdout.strip())
+        for path in alternate.glob("reader-*.json"):
+            packet = json.loads(path.read_bytes())
+            packet["instructions"] = "Compare the first sentence only."
+            path.write_text(json.dumps(packet), encoding="utf-8")
+        panel(a, judge("different instructions", pair=alternate), code=1)
+        panel(a, b, checks=("--property", "Tone"), code=1)
+        copy = shutil.copytree(b[0].parent, self.work / "restored")
+        panel(b, [copy / path.relative_to(b[0].parent) for path in b], code=1)
+        self.attempt.write_text("Updated revision.", encoding="utf-8")
+        panel(a, b, checks=checks, code=1)
+        panel(a, judge("later"), code=1)
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())

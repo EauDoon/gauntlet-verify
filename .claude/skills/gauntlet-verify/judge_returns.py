@@ -58,7 +58,7 @@ def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
     if expected_property is not None:
         require(expected_property.strip(), "name the property to check")
         require(brief[0] == expected_property, "the comparison property differs from the one in the packets")
-    return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief[0]
+    return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief
 
 
 def write_json(path, data):
@@ -124,11 +124,11 @@ def save_reply(path, reply):
 
 
 def read_session(folder, **checks):
-    key, pins, prop = inspect_pair(folder.parent, **checks)
+    key, pins, brief = inspect_pair(folder.parent, **checks)
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
-    return key, pins, prop, session["session"]
+    return key, pins, brief, session["session"]
 
 
 def handoff(folder, **checks):
@@ -151,7 +151,7 @@ def handoff(folder, **checks):
 
 
 def validate_replies(folder, replies, **checks):
-    key, pins, prop, session_id = read_session(folder, **checks)
+    key, pins, brief, session_id = read_session(folder, **checks)
     by_hash = {value: name for name, value in pins["packetSha256"].items()}
     reads = {}
     for path in replies:
@@ -166,7 +166,7 @@ def validate_replies(folder, replies, **checks):
         require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
         require_observations(observations)
         reads[name] = (pick, observations)
-    return key, session_id, prop, reads
+    return key, session_id, brief, reads
 
 
 def check(folder, replies, **checks):
@@ -178,7 +178,31 @@ def check(folder, replies, **checks):
 
 def collect(folder, replies, **checks):
     require(len(replies) == 2, "collect both replies")
-    key, session, prop, reads = validate_replies(folder, replies, **checks)
+    key, session, brief, reads = validate_replies(folder, replies, **checks)
+    return report(key, session, brief[0], reads)
+
+
+def panel(groups, **checks):
+    require(2 <= len(groups) <= 3, "supply two or three judges")
+    pairs = set()
+    sessions = set()
+    comparison = None
+    judges = []
+    for folder, first, second in groups:
+        pair = folder.resolve().parent
+        require(pair not in pairs, "prepare a separate packet pair for each judge")
+        key, session, brief, reads = validate_replies(folder, (first, second), **checks)
+        require(session not in sessions, "a return session can count only once")
+        current = (key["sha256"], brief)
+        require(comparison is None or comparison == current, "panel judges need the same texts, property and instructions")
+        comparison = current
+        pairs.add(pair)
+        sessions.add(session)
+        judges.append(report(key, session, brief[0], reads))
+    return {"judges": judges}
+
+
+def report(key, session, prop, reads):
     results = []
     for name in PACKETS:
         pick, observations = reads[name]
@@ -222,7 +246,10 @@ if __name__ == "__main__":
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
-    for command in (starter, identifier, export, checker, reader):
+    group = commands.add_parser("panel", help="collect two or three judges for the same comparison")
+    group.add_argument("--judge", action="append", required=True, nargs=3, type=Path,
+                       metavar=("SESSION", "FIRST", "SECOND"), help="one session and both replies per judge")
+    for command in (starter, identifier, export, checker, reader, group):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
@@ -254,6 +281,8 @@ if __name__ == "__main__":
                 print(start(args.pair, **checks))
             elif args.command == "handoff":
                 print(handoff(args.session, **checks))
+            elif args.command == "panel":
+                print(json.dumps(panel(args.judge, **checks), ensure_ascii=False, indent=2))
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
