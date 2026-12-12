@@ -119,6 +119,35 @@ class JudgePacketTest(unittest.TestCase):
         (pair / "reader-1.json").write_text((pair / "reader-2.json").read_text())
         self.returns("collect", session, *replies, code=1)
 
+    def test_check_reports_only_received_and_missing_packets(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        other = Path(self.returns("start", pair).strip())
+        notes = self.work / "notes.txt"
+        notes.write_text("The first line explains the next step.", encoding="utf-8")
+        replies = []
+        for i, pick in ((2, "unsure"), (1, "A")):
+            reply = self.work / f"return-{i}.json"
+            reply.write_text(self.returns("respond", pair / f"reader-{i}.json", session / f"reply-{i}.json",
+                                          "--pick", pick, "--notes", notes), encoding="utf-8")
+            replies.append(reply)
+        checks = ("--reference", self.reference, "--attempt", self.attempt, "--property", "Clarity of the instruction")
+        first = replies[0]
+        self.assertEqual(json.loads(self.returns("check", session, first, *checks)),
+                         {"received": ["reader-2.json"], "missing": ["reader-1.json"]})
+        self.returns("check", other, first, code=1)
+        self.returns("check", session, session / "reply-1.json", code=1)
+        self.returns("check", session, first, first, code=1)
+        self.returns("check", session, *replies, first, code=1)
+        self.returns("check", session, first, "--property", "Tone", code=1)
+        self.returns("collect", session, first, code=2)
+        self.assertEqual(json.loads(self.returns("check", session, *replies, *checks)),
+                         {"received": ["reader-1.json", "reader-2.json"], "missing": []})
+        result = json.loads(self.returns("collect", session, *replies, *checks))
+        self.assertEqual([row["pick"] for row in result["reads"]], ["A", "unsure"])
+        self.attempt.write_text("Updated draft.", encoding="utf-8")
+        self.returns("check", session, first, *checks, code=1)
+
     def test_reader_can_answer_from_a_handoff_without_the_operator_files(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
