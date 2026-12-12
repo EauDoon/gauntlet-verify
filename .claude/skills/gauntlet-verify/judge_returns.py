@@ -28,7 +28,7 @@ def read_object(path):
     return value, digest(raw)
 
 
-def inspect_pair(pair, *, reference=None, attempt=None):
+def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
     require((reference is None) == (attempt is None), "supply --reference and --attempt together")
     key, key_hash = read_object(pair / "operator-key.json")
     positions = key.get("attemptPosition")
@@ -54,6 +54,9 @@ def inspect_pair(pair, *, reference=None, attempt=None):
         current = (packet["property"], packet["instructions"])
         require(brief is None or current == brief, "the two readers have different briefs")
         brief = current
+    if expected_property is not None:
+        require(expected_property.strip(), "name the property to check")
+        require(brief[0] == expected_property, "the comparison property differs from the one in the packets")
     return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief[0]
 
 
@@ -61,8 +64,8 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def start(pair, *, reference=None, attempt=None):
-    _, pins, _ = inspect_pair(pair, reference=reference, attempt=attempt)
+def start(pair, *, reference=None, attempt=None, expected_property=None):
+    _, pins, _ = inspect_pair(pair, reference=reference, attempt=attempt, expected_property=expected_property)
     session = uuid.uuid4().hex
     folder = Path(tempfile.mkdtemp(prefix="returns-", dir=pair)).resolve()
     try:
@@ -88,8 +91,9 @@ def respond(packet_path, form_path, pick, notes_path):
     return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
 
 
-def collect(folder, replies, *, reference=None, attempt=None):
-    key, pins, prop = inspect_pair(folder.parent, reference=reference, attempt=attempt)
+def collect(folder, replies, *, reference=None, attempt=None, expected_property=None):
+    key, pins, prop = inspect_pair(folder.parent, reference=reference, attempt=attempt,
+                                   expected_property=expected_property)
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
@@ -130,20 +134,21 @@ if __name__ == "__main__":
     for command in (starter, reader):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
+        command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
     args = parser.parse_args()
     try:
         if args.command == "respond":
             print(json.dumps(respond(args.packet, args.form, args.pick, args.notes), ensure_ascii=False, indent=2))
         else:
-            sources = {}
-            for option in ("reference", "attempt"):
-                paths = getattr(args, option)
-                if paths:
-                    require(len(paths) == 1, f"supply --{option} only once")
-                    sources[option] = paths[0]
+            checks = {}
+            for option in ("reference", "attempt", "property"):
+                values = getattr(args, option)
+                if values:
+                    require(len(values) == 1, f"supply --{option} only once")
+                    checks["expected_property" if option == "property" else option] = values[0]
             if args.command == "start":
-                print(start(args.pair, **sources))
+                print(start(args.pair, **checks))
             else:
-                print(json.dumps(collect(args.session, args.replies, **sources), ensure_ascii=False, indent=2))
+                print(json.dumps(collect(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"judge returns: {error}\n")
