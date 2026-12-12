@@ -128,11 +128,13 @@ def save_reply(path, reply):
             raise ValueError(f"{path} already exists, choose a new reply filename") from None
 
 
-def read_session(folder, **checks):
+def read_session(folder, *, expected_session=None, **checks):
     key, pins, brief = inspect_pair(folder.parent, **checks)
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
+    if expected_session is not None:
+        require(session["session"] == expected_session, "return session differs from the expected session ID")
     return key, pins, brief, session["session"]
 
 
@@ -206,8 +208,10 @@ def collect(folder, replies, **checks):
     return report(key, session, brief[0], reads)
 
 
-def panel_sessions(folders, **checks):
+def panel_sessions(folders, *, expected_sessions=None, **checks):
     require(2 <= len(folders) <= 3, "supply two or three judges")
+    if expected_sessions is not None:
+        require(len(expected_sessions) == len(folders), "supply one --expect-session per --judge in judge order")
     check_options(**checks)
     pair_numbers = {}
     session_numbers = {}
@@ -219,7 +223,8 @@ def panel_sessions(folders, **checks):
         if pair in pair_numbers:
             raise ValueError(f"{label}: same packet pair as --judge {pair_numbers[pair]}")
         try:
-            key, pins, brief, session = read_session(folder, **checks)
+            expected = expected_sessions[number - 1] if expected_sessions is not None else None
+            key, pins, brief, session = read_session(folder, expected_session=expected, **checks)
         except OSError as error:
             if error.filename and Path(error.filename) in (checks.get("reference"), checks.get("attempt")):
                 raise
@@ -326,7 +331,6 @@ if __name__ == "__main__":
     for command in (viewer, answer):
         command.add_argument("packet", type=Path)
         command.add_argument("form", type=Path)
-        command.add_argument("--expect-session", action="append", help="match the ID supplied by the coordinator")
     answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
     answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
     answer.add_argument("--out", action="append", type=Path, help="save the reply to a new file instead of printing it")
@@ -343,17 +347,21 @@ if __name__ == "__main__":
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
     pending.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
     pending.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
+    for command in (viewer, answer, export, checker, reader):
+        command.add_argument("--expect-session", action="append", metavar="ID", help="match the retained session ID")
+    for command in (group, pending):
+        command.add_argument("--expect-session", action="append", metavar="ID",
+                             help="supply one retained session ID per --judge, in judge order")
     for command in (starter, identifier, export, checker, reader, group, pending):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
     args = parser.parse_args()
     try:
-        if args.command in ("view", "respond"):
-            expected = None
-            if args.expect_session:
-                require(len(args.expect_session) == 1, "supply --expect-session only once")
-                expected = args.expect_session[0]
+        expected = None
+        if args.command in ("view", "respond", "handoff", "check", "collect") and args.expect_session:
+            require(len(args.expect_session) == 1, "supply --expect-session only once")
+            expected = args.expect_session[0]
         if args.command == "view":
             print(view(args.packet, args.form, expected))
         elif args.command == "respond":
@@ -366,6 +374,10 @@ if __name__ == "__main__":
                 print(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
+            if args.command in ("panel", "panel-check"):
+                checks["expected_sessions"] = args.expect_session
+            elif expected is not None:
+                checks["expected_session"] = expected
             for option in ("reference", "attempt", "property"):
                 values = getattr(args, option)
                 if values:
