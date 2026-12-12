@@ -143,6 +143,23 @@ Save observations in a UTF-8 file, choose `A`, `B` or `unsure`, and run the foll
 python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md > first-return.json
 ```
 
+If you restart a review with the same packets, the old and new blank forms match the same texts. As coordinator, get the ID from the session you intend to collect and give that ID to both readers with the new forms.
+
+```sh
+python3 judge_returns.py session-id "$RETURNS" \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+Readers can set `SESSION_ID` to the value the coordinator supplied and check it both times. Copying the value from a saved form would miss an old session.
+
+```sh
+python3 judge_returns.py view reader-1.json reply-1.json --expect-session "$SESSION_ID"
+python3 judge_returns.py respond reader-1.json reply-1.json --expect-session "$SESSION_ID" \
+  --pick A --notes notes.md > first-return.json
+```
+
+A different ID stops the command before it prints the comparison or reply. Ask for the current blank form. Without `--expect-session`, the reader checks only the packet and form. Starting another session leaves earlier sessions available for separate reviews.
+
 Check a reply as soon as it arrives, even if the other reader is still working.
 
 ```sh

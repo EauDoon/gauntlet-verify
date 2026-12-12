@@ -174,6 +174,34 @@ class JudgePacketTest(unittest.TestCase):
         self.attempt.write_text("Updated draft.", encoding="utf-8")
         self.returns("check", session, first, *checks, code=1)
 
+    def test_reader_can_pin_the_reissued_session_for_the_same_packet(self):
+        pair = Path(self.run_helper().stdout.strip())
+        old = Path(self.returns("start", pair).strip())
+        current = Path(self.returns("start", pair).strip())
+        checks = ["--reference", self.reference, "--attempt", self.attempt, "--property", "Clarity of the instruction"]
+        token = json.loads((current / "session.json").read_bytes())["session"]
+        self.assertEqual(self.returns("session-id", current, *checks), token + "\n")
+        self.returns("session-id", current, "--property", "Tone", code=1)
+        packet = pair / "reader-2.json"
+        earlier = old / "reply-2.json"
+        form = current / "reply-2.json"
+        notes = self.work / "notes.md"
+        notes.write_text("The first line is clearer.", encoding="utf-8")
+        pin = ["--expect-session", token]
+        options = ["--pick", "B", "--notes", notes]
+        for command, args in (("view", []), ("respond", options)):
+            self.returns(command, packet, earlier, *args, *pin, code=1)
+            self.returns(command, packet, form, *args, *pin, *pin, code=1)
+            self.returns(command, packet, form, *args, "--expect-session", "", code=1)
+            self.assertEqual(self.returns(command, packet, form, *args, *pin),
+                             self.returns(command, packet, form, *args))
+        reply = self.work / "completed.json"
+        reply.write_text(self.returns("respond", packet, form, *options, *pin), encoding="utf-8")
+        self.returns("check", current, reply, *checks)
+        self.returns("check", old, reply, code=1)
+        self.attempt.write_text("Different revision.", encoding="utf-8")
+        self.returns("session-id", current, *checks, code=1)
+
     def test_view_checks_a_reader_handoff_before_any_pick_or_notes(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
