@@ -133,7 +133,16 @@ Readers with the helper can check the exact packet against the supplied form whi
 python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md > first-return.json
 ```
 
-After both replies arrive, check that the judges read the files you are about to revise.
+Check a reply as soon as it arrives, even if the other reader is still working.
+
+```sh
+python3 judge_returns.py check "$RETURNS" first-return.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+The result lists only the `received` and `missing` packet names. It reveals no picks, observations or source assignments. A stale session, incomplete reply or changed input exits 1 with no report. The check is read-only and counts only the files you pass, so include both replies together to check for duplicates.
+
+Once both arrive, use `collect` to see the picks and check that the judges read the files you are about to revise.
 
 ```sh
 python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json \

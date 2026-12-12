@@ -95,7 +95,7 @@ def respond(packet_path, form_path, pick, notes_path):
     return {"session": form["session"], "packetSha256": packet_hash, "pick": pick, "observations": notes}
 
 
-def collect(folder, replies, *, reference=None, attempt=None, expected_property=None):
+def validate_replies(folder, replies, *, reference=None, attempt=None, expected_property=None):
     key, pins, prop = inspect_pair(folder.parent, reference=reference, attempt=attempt,
                                    expected_property=expected_property)
     session, _ = read_object(folder / "session.json")
@@ -114,12 +114,28 @@ def collect(folder, replies, *, reference=None, attempt=None, expected_property=
         observations = reply.get("observations")
         require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
         require_observations(observations)
+        reads[name] = (pick, observations)
+    return key, session["session"], prop, reads
+
+
+def check(folder, replies, **checks):
+    require(1 <= len(replies) <= 2, "check one or two replies")
+    _, _, _, reads = validate_replies(folder, replies, **checks)
+    return {"received": [name for name in PACKETS if name in reads],
+            "missing": [name for name in PACKETS if name not in reads]}
+
+
+def collect(folder, replies, **checks):
+    require(len(replies) == 2, "collect both replies")
+    key, session, prop, reads = validate_replies(folder, replies, **checks)
+    results = []
+    for name in PACKETS:
+        pick, observations = reads[name]
         source = "undetermined"
         if pick != "unsure":
             source = "attempt" if pick == key["attemptPosition"][name] else "reference"
-        reads[name] = {"packet": name, "pick": pick, "source": source, "observations": observations}
-    return {"session": session["session"], "property": prop, "sha256": key["sha256"],
-            "reads": [reads[name] for name in PACKETS]}
+        results.append({"packet": name, "pick": pick, "source": source, "observations": observations})
+    return {"session": session, "property": prop, "sha256": key["sha256"], "reads": results}
 
 
 if __name__ == "__main__":
@@ -132,10 +148,13 @@ if __name__ == "__main__":
     answer.add_argument("form", type=Path)
     answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
     answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
+    checker = commands.add_parser("check", help="validate one or both replies without showing picks")
+    checker.add_argument("session", type=Path)
+    checker.add_argument("replies", type=Path, nargs="+")
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
-    for command in (starter, reader):
+    for command in (starter, checker, reader):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
@@ -155,6 +174,7 @@ if __name__ == "__main__":
             if args.command == "start":
                 print(start(args.pair, **checks))
             else:
-                print(json.dumps(collect(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
+                action = check if args.command == "check" else collect
+                print(json.dumps(action(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"judge returns: {error}\n")
