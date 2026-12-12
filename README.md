@@ -137,11 +137,13 @@ python3 judge_returns.py view reader-1.json reply-1.json
 
 This prints only the property, instructions and texts A and B. Keep the packet exactly as received. Reformatting the JSON changes its hash. If the files do not match, ask the coordinator for the original pair of files. The `respond` command checks them again.
 
-Save observations in a UTF-8 file, choose `A`, `B` or `unsure`, and run the following command with the received files. Supply `--pick` and `--notes` exactly once each. Both the helper and manual returns require a nonblank observation, including for `unsure`. Return the output to the coordinator.
+Save observations in a UTF-8 file, choose `A`, `B` or `unsure`, and run the following command with the received files. Supply `--pick` and `--notes` exactly once each. Both the helper and manual returns require a nonblank observation, including for `unsure`. Return the saved file to the coordinator.
 
 ```sh
-python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md > first-return.json
+python3 judge_returns.py respond reader-1.json reply-1.json --pick A --notes notes.md --out first-return.json
 ```
+
+Use `--out` with a new filename. The helper checks the inputs first, then saves the complete reply without replacing any existing file. Choose another name for a revision. The destination filesystem must support hard links. Omit `--out` to print the JSON as before. Shell redirection can empty an earlier reply even when the command fails.
 
 If you restart a review with the same packets, the old and new blank forms match the same texts. As coordinator, get the ID from the session you intend to collect and give that ID to both readers with the new forms.
 
@@ -155,7 +157,7 @@ Readers can set `SESSION_ID` to the value the coordinator supplied and check it 
 ```sh
 python3 judge_returns.py view reader-1.json reply-1.json --expect-session "$SESSION_ID"
 python3 judge_returns.py respond reader-1.json reply-1.json --expect-session "$SESSION_ID" \
-  --pick A --notes notes.md > first-return.json
+  --pick A --notes notes.md --out replacement-return.json
 ```
 
 A different ID stops the command before it prints the comparison or reply. Ask for the current blank form. Without `--expect-session`, the reader checks only the packet and form. Starting another session leaves earlier sessions available for separate reviews.
