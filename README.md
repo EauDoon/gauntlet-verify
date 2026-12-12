@@ -138,6 +138,15 @@ HANDOFF=$(python3 judge_returns.py handoff "$RETURNS" --reference reference.md -
 
 Each run creates a new directory inside `$RETURNS`. Give each reader only their own subdirectory, `$HANDOFF/reader-1` or `$HANDOFF/reader-2`. Each contains the exact packet and a fresh blank form. The helper rebuilds the forms from the saved session even if an earlier form was filled in or removed. Keep any replies already received and check or collect them against the same `$RETURNS`. Running `start` again would give the new forms a different session ID.
 
+If one reply has arrived and the other reader needs replacement files, supply the reply you kept. This creates only the missing reader's subdirectory. Use the session ID you saved when you issued the forms.
+
+```sh
+HANDOFF=$(python3 judge_returns.py handoff "$RETURNS" --expect-session "$SESSION_ID" \
+  --received first-return.json --reference reference.md --attempt draft.md --property "$PROPERTY")
+```
+
+The helper finds the matching packet from the validated reply, so renaming the file is fine. It only counts replies you supply. An invalid reply, a duplicate or both completed replies stop the command before it creates a folder. Keep the original reply for collection with the replacement.
+
 Before judging, readers with the helper can check the packet against the blank form and read the comparison without editing either file.
 
 ```sh
