@@ -84,40 +84,46 @@ def require_observations(notes):
     require(isinstance(notes, str) and notes.removeprefix("\ufeff").strip(), "include the reader's observations")
 
 
-def read_handoff(packet_path, form_path):
+def read_handoff(packet_path, form_path, expected_session=None):
     packet, packet_hash = read_object(packet_path)
     form, _ = read_object(form_path)
     require(form.get("packetSha256") == packet_hash, "the return form does not belong to the packet you read")
     require(isinstance(form.get("session"), str) and form["session"], "the return form has no session")
+    if expected_session is not None:
+        require(form["session"] == expected_session, "use the return form from the requested session")
     require("pick" in form and form["pick"] is None and form.get("observations") == "", "use a blank return form")
     require(all(isinstance(packet.get(k), str) for k in ("property", "instructions", "A", "B")),
             "incomplete reader packet")
     return packet, form
 
 
-def view(packet_path, form_path):
-    packet, _ = read_handoff(packet_path, form_path)
+def view(packet_path, form_path, expected_session=None):
+    packet, _ = read_handoff(packet_path, form_path, expected_session)
     return "\n\n".join((packet["property"], packet["instructions"], "A", packet["A"], "B", packet["B"]))
 
 
-def respond(packet_path, form_path, pick, notes_path):
-    _, form = read_handoff(packet_path, form_path)
+def respond(packet_path, form_path, pick, notes_path, expected_session=None):
+    _, form = read_handoff(packet_path, form_path, expected_session)
     notes = notes_path.read_bytes().decode("utf-8")
     require_observations(notes)
     return {"session": form["session"], "packetSha256": form["packetSha256"], "pick": pick, "observations": notes}
 
 
-def validate_replies(folder, replies, *, reference=None, attempt=None, expected_property=None):
-    key, pins, prop = inspect_pair(folder.parent, reference=reference, attempt=attempt,
-                                   expected_property=expected_property)
+def read_session(folder, **checks):
+    key, pins, prop = inspect_pair(folder.parent, **checks)
     session, _ = read_object(folder / "session.json")
     require(session.get("inputs") == pins and isinstance(session.get("session"), str) and session["session"],
             "the packet set differs from this return session")
+    return key, pins, prop, session["session"]
+
+
+def validate_replies(folder, replies, **checks):
+    key, pins, prop, session_id = read_session(folder, **checks)
     by_hash = {value: name for name, value in pins["packetSha256"].items()}
     reads = {}
     for path in replies:
         reply, _ = read_object(path)
-        require(reply.get("session") == session["session"], "reply belongs to another return session")
+        require(reply.get("session") == session_id, "reply belongs to another return session")
         pin = reply.get("packetSha256")
         require(isinstance(pin, str) and pin in by_hash, "reply refers to a different packet")
         name = by_hash[pin]
@@ -127,7 +133,7 @@ def validate_replies(folder, replies, *, reference=None, attempt=None, expected_
         require(pick in ("A", "B", "unsure"), "pick must be A, B or unsure")
         require_observations(observations)
         reads[name] = (pick, observations)
-    return key, session["session"], prop, reads
+    return key, session_id, prop, reads
 
 
 def check(folder, replies, **checks):
@@ -155,11 +161,14 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     starter = commands.add_parser("start", help="create two response forms inside an existing pair")
     starter.add_argument("pair", type=Path)
+    identifier = commands.add_parser("session-id", help="check the selected session and print its ID for the readers")
+    identifier.add_argument("session", type=Path)
     viewer = commands.add_parser("view", help="check a packet and blank form before reading the blind comparison")
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
     for command in (viewer, answer):
         command.add_argument("packet", type=Path)
         command.add_argument("form", type=Path)
+        command.add_argument("--expect-session", action="append", help="match the ID supplied by the coordinator")
     answer.add_argument("--pick", action="append", required=True, choices=("A", "B", "unsure"))
     answer.add_argument("--notes", action="append", required=True, type=Path, help="UTF-8 file containing your observations")
     checker = commands.add_parser("check", help="validate one or both replies without showing picks")
@@ -168,17 +177,22 @@ if __name__ == "__main__":
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
-    for command in (starter, checker, reader):
+    for command in (starter, identifier, checker, reader):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
     args = parser.parse_args()
     try:
+        if args.command in ("view", "respond"):
+            expected = None
+            if args.expect_session:
+                require(len(args.expect_session) == 1, "supply --expect-session only once")
+                expected = args.expect_session[0]
         if args.command == "view":
-            print(view(args.packet, args.form))
+            print(view(args.packet, args.form, expected))
         elif args.command == "respond":
             require(len(args.pick) == len(args.notes) == 1, "supply --pick and --notes only once each")
-            reply = respond(args.packet, args.form, args.pick[0], args.notes[0])
+            reply = respond(args.packet, args.form, args.pick[0], args.notes[0], expected)
             print(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
@@ -189,6 +203,9 @@ if __name__ == "__main__":
                     checks["expected_property" if option == "property" else option] = values[0]
             if args.command == "start":
                 print(start(args.pair, **checks))
+            elif args.command == "session-id":
+                _, _, _, session_id = read_session(args.session, **checks)
+                print(session_id)
             else:
                 action = check if args.command == "check" else collect
                 print(json.dumps(action(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
