@@ -138,11 +138,15 @@ def read_session(folder, *, expected_session=None, **checks):
     return key, pins, brief, session["session"]
 
 
-def handoff(folder, **checks):
+def handoff(folder, *, received=(), **checks):
     _, pins, _, session = read_session(folder, **checks)
+    reads = validate_answers(pins, session, grouped_answers(received))
+    require(len(reads) < len(PACKETS), "both replies have arrived, use collect")
     out = Path(tempfile.mkdtemp(prefix="handoff-", dir=folder)).resolve()
     try:
         for i, name in enumerate(PACKETS, 1):
+            if name in reads:
+                continue
             packet = (folder.parent / name).read_bytes()
             packet_hash = pins["packetSha256"][name]
             require(digest(packet) == packet_hash, f"{name} changed while preparing the handoff")
@@ -326,6 +330,8 @@ if __name__ == "__main__":
     identifier.add_argument("session", type=Path)
     export = commands.add_parser("handoff", help="prepare separate reader folders for an existing session")
     export.add_argument("session", type=Path)
+    export.add_argument("--received", action="append", default=[], type=Path, metavar="REPLY",
+                        help="skip the reader who supplied this completed reply")
     viewer = commands.add_parser("view", help="check a packet and blank form before reading the blind comparison")
     answer = commands.add_parser("respond", help="check a received packet against its form and prepare a reply")
     for command in (viewer, answer):
@@ -386,7 +392,7 @@ if __name__ == "__main__":
             if args.command == "start":
                 print(start(args.pair, **checks))
             elif args.command == "handoff":
-                print(handoff(args.session, **checks))
+                print(handoff(args.session, received=args.received, **checks))
             elif args.command == "panel-check":
                 print(json.dumps(panel_check(args.judge, args.reply, **checks), indent=2))
             elif args.command == "panel":
