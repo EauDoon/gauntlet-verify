@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
+from typing import NamedTuple
 
 
 PACKETS = ("reader-1.json", "reader-2.json")
@@ -138,23 +139,27 @@ def read_session(folder, *, expected_session=None, **checks):
     return key, pins, brief, session["session"]
 
 
+def write_missing(folder, out, session, pins, reads):
+    for i, name in enumerate(PACKETS, 1):
+        if name in reads:
+            continue
+        packet = (folder.parent / name).read_bytes()
+        packet_hash = pins["packetSha256"][name]
+        require(digest(packet) == packet_hash, f"{name} changed while preparing the handoff")
+        reader = out / f"reader-{i}"
+        reader.mkdir()
+        (reader / name).write_bytes(packet)
+        # The coordinator's copy may already contain a reader's observations.
+        write_json(reader / f"reply-{i}.json", blank_form(session, packet_hash))
+
+
 def handoff(folder, *, received=(), **checks):
     _, pins, _, session = read_session(folder, **checks)
     reads = validate_group(pins, session, received, "--received")
     require(len(reads) < len(PACKETS), "both replies have arrived, use collect")
     out = Path(tempfile.mkdtemp(prefix="handoff-", dir=folder)).resolve()
     try:
-        for i, name in enumerate(PACKETS, 1):
-            if name in reads:
-                continue
-            packet = (folder.parent / name).read_bytes()
-            packet_hash = pins["packetSha256"][name]
-            require(digest(packet) == packet_hash, f"{name} changed while preparing the handoff")
-            reader = out / f"reader-{i}"
-            reader.mkdir()
-            (reader / name).write_bytes(packet)
-            # The coordinator's copy may already contain a reader's observations.
-            write_json(reader / f"reply-{i}.json", blank_form(session, packet_hash))
+        write_missing(folder, out, session, pins, reads)
     except BaseException:
         shutil.rmtree(out)
         raise
@@ -259,6 +264,15 @@ def panel_sessions(folders, *, expected_sessions=None, **checks):
     return sessions
 
 
+class RoutedJudge(NamedTuple):
+    key: dict
+    session: str
+    property_name: str
+    reads: dict
+    reply_numbers: list
+    pins: dict
+
+
 def route_panel(folders, replies, **checks):
     sessions = panel_sessions(folders, **checks)
     # Keep the supplied file numbers so coordinators can group replies without reading them.
@@ -275,24 +289,41 @@ def route_panel(folders, replies, **checks):
     for session, (key, pins, brief) in sessions.items():
         answers = inbox[session]
         reads = validate_answers(pins, session, answers.items())
-        judges.append((key, session, brief[0], reads, list(answers)))
+        judges.append(RoutedJudge(key, session, brief[0], reads, list(answers), pins))
     require(len(replies) <= capacity, "too many replies for the panel")
     return judges
 
 
 def panel_check(folders, replies, **checks):
     routed = route_panel(folders, replies, **checks)
-    judges = [{**progress(reads), "replyNumbers": numbers} for _, _, _, reads, numbers in routed]
+    judges = [{**progress(j.reads), "replyNumbers": j.reply_numbers} for j in routed]
     return {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
+
+
+def panel_handoff(folders, replies, parent, **checks):
+    routed = route_panel(folders, replies, **checks)
+    require(any(len(j.reads) < len(PACKETS) for j in routed), "all replies have arrived, use panel")
+    out = Path(tempfile.mkdtemp(prefix="panel-handoff-", dir=parent)).resolve()
+    try:
+        for number, (folder, judge) in enumerate(zip(folders, routed), 1):
+            if len(judge.reads) == len(PACKETS):
+                continue
+            dest = out / f"judge-{number}"
+            dest.mkdir()
+            write_missing(folder, dest, judge.session, judge.pins, judge.reads)
+    except BaseException:
+        shutil.rmtree(out)
+        raise
+    return out
 
 
 def panel(groups, *, replies=None, **checks):
     if replies is not None:
         require(all(len(group) == 1 for group in groups), "with --reply, supply only the session after each --judge")
         routed = route_panel([group[0] for group in groups], replies, **checks)
-        require(all(len(reads) == len(PACKETS) for _, _, _, reads, _ in routed),
+        require(all(len(j.reads) == len(PACKETS) for j in routed),
                 "both replies are required for every judge, use panel-check to see missing packets")
-        return {"judges": [report(key, session, prop, reads) for key, session, prop, reads, _ in routed]}
+        return {"judges": [report(j.key, j.session, j.property_name, j.reads) for j in routed]}
 
     require(all(len(group) == 3 for group in groups), "supply a session and two replies per judge or use --reply")
     sessions = panel_sessions([group[0] for group in groups], **checks)
@@ -354,14 +385,17 @@ if __name__ == "__main__":
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
-    pending.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
-    pending.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
+    resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
+    resend.add_argument("--out-parent", action="append", required=True, type=Path, help="existing output directory")
+    for command in (pending, resend):
+        command.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
+        command.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
     for command in (viewer, answer, export, checker, reader):
         command.add_argument("--expect-session", action="append", metavar="ID", help="match the retained session ID")
-    for command in (group, pending):
+    for command in (group, pending, resend):
         command.add_argument("--expect-session", action="append", metavar="ID",
                              help="supply one retained session ID per --judge, in judge order")
-    for command in (starter, identifier, export, checker, reader, group, pending):
+    for command in (starter, identifier, export, checker, reader, group, pending, resend):
         command.add_argument("--reference", action="append", type=Path, help="check the reference together with --attempt")
         command.add_argument("--attempt", action="append", type=Path, help="check the draft together with --reference")
         command.add_argument("--property", action="append", help="check the exact comparison property in both packets")
@@ -383,7 +417,7 @@ if __name__ == "__main__":
                 print(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
-            if args.command in ("panel", "panel-check"):
+            if args.command in ("panel", "panel-check", "panel-handoff"):
                 checks["expected_sessions"] = args.expect_session
             elif expected is not None:
                 checks["expected_session"] = expected
@@ -396,6 +430,9 @@ if __name__ == "__main__":
                 print(start(args.pair, **checks))
             elif args.command == "handoff":
                 print(handoff(args.session, received=args.received, **checks))
+            elif args.command == "panel-handoff":
+                require(len(args.out_parent) == 1, "supply --out-parent only once")
+                print(panel_handoff(args.judge, args.reply, args.out_parent[0], **checks))
             elif args.command == "panel-check":
                 print(json.dumps(panel_check(args.judge, args.reply, **checks), indent=2))
             elif args.command == "panel":
