@@ -294,9 +294,15 @@ def route_panel(folders, replies, **checks):
     return judges
 
 
-def panel_check(folders, replies, **checks):
+def panel_check(folders, replies, *, show_routing=False, **checks):
     routed = route_panel(folders, replies, **checks)
-    judges = [{**progress(j.reads), "replyNumbers": j.reply_numbers} for j in routed]
+    judges = []
+    for judge in routed:
+        row = {**progress(judge.reads), "replyNumbers": judge.reply_numbers}
+        if show_routing:
+            # Both are in submission order. The public received list is in packet order.
+            row["replyByPacket"] = dict(zip(judge.reads, judge.reply_numbers))
+        judges.append(row)
     return {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
 
 
@@ -385,6 +391,8 @@ if __name__ == "__main__":
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
+    pending.add_argument("--show-routing", action="count", default=0,
+                         help="show the reply number for each received packet")
     resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
     resend.add_argument("--out-parent", action="append", required=True, type=Path, help="existing output directory")
     for command in (pending, resend):
@@ -434,7 +442,9 @@ if __name__ == "__main__":
                 require(len(args.out_parent) == 1, "supply --out-parent only once")
                 print(panel_handoff(args.judge, args.reply, args.out_parent[0], **checks))
             elif args.command == "panel-check":
-                print(json.dumps(panel_check(args.judge, args.reply, **checks), indent=2))
+                require(args.show_routing <= 1, "supply --show-routing only once")
+                result = panel_check(args.judge, args.reply, show_routing=args.show_routing, **checks)
+                print(json.dumps(result, indent=2))
             elif args.command == "panel":
                 print(json.dumps(panel(args.judge, replies=args.reply, **checks), ensure_ascii=False, indent=2))
             elif args.command == "session-id":

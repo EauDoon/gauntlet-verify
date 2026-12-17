@@ -799,3 +799,26 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(list(dest.iterdir()), [out])
         self.assertTrue(json.loads(self.returns("panel-check", *judges, *ids, *replies))["complete"])
         self.assertEqual(len(json.loads(self.returns("panel", *judges, *ids, *replies))["judges"]), 3)
+
+    def test_panel_packet_routing_matches_renamed_replies_in_both_orders(self):
+        a, b = [Path(self.returns("start", self.run_helper().stdout.strip()).strip()) for _ in range(2)]
+        files = []
+        for s, i in ((b, 2), (a, 1), (b, 1)):
+            path = self.work / f"incoming-{len(files)}"
+            form = json.loads((s / f"reply-{i}.json").read_bytes())
+            path.write_text(json.dumps(dict(form, pick="A", observations="Private note")), encoding="utf-8")
+            files.append(path)
+        args = ["panel-check", "--judge", a, "--judge", b]
+        for order, first, second in ((files, 3, 1), (files[::-1], 1, 3)):
+            inbox = [arg for path in order for arg in ("--reply", path)]
+            plain = json.loads(self.returns(*args, *inbox))
+            routed = json.loads(self.returns(*args, *inbox, "--show-routing"))
+            self.assertEqual(routed["judges"][0].pop("replyByPacket"), {"reader-1.json": 2})
+            self.assertEqual(routed["judges"][1].pop("replyByPacket"),
+                             {"reader-1.json": first, "reader-2.json": second})
+            self.assertEqual(routed, plain)
+            self.assertNotIn("Private note", str(routed))
+        empty = json.loads(self.returns(*args, "--show-routing"))
+        self.assertEqual([j["replyByPacket"] for j in empty["judges"]], [{}, {}])
+        self.returns(*args, "--show-routing", "--show-routing", code=1)
+        self.returns(*args, "--show-routing", "--reply", files[0], "--reply", files[0], code=1)
