@@ -899,3 +899,36 @@ class JudgePacketTest(unittest.TestCase):
         self.returns("collect", session, first, second, *full, *full, code=1)
         self.assertEqual(self.returns("collect", session, second, first, *full, *expected),
                          self.returns("collect", session, first, second))
+
+    def test_compact_panel_report_round_trips_every_read_and_keeps_inbox_checks(self):
+        groups = []
+        for index in range(3):
+            session = Path(self.returns("start", self.run_helper().stdout.strip()).strip())
+            paths = []
+            for i in (1, 2):
+                path = session / f"reply-{i}.json"
+                form = json.loads(path.read_bytes())
+                pick = [("A", "B"), ("A", "A"), ("unsure", "B")][index][i - 1]
+                form.update(pick=pick, observations="Same note\r\nÉvidence" if i == 1 else f"Reading {index}")
+                path.write_text(json.dumps(form), encoding="utf-8")
+                paths.append(path)
+            groups.append([session, *paths])
+
+        for chosen in (groups[:2], groups[::-1]):
+            grouped = [arg for group in chosen for arg in ("--judge", *group)]
+            inbox = [arg for session, *_ in chosen for arg in ("--judge", session)]
+            inbox += [arg for _, *files in reversed(chosen) for path in files[::-1] for arg in ("--reply", path)]
+            pin = json.loads(self.returns("panel-check", *inbox, "--pin-inbox"))["inboxId"]
+            original = self.returns("panel", *grouped)
+            for args in (grouped, [*inbox, "--expect-inbox", pin]):
+                encoded = self.returns("panel", *args, "--compact")
+                self.assertLess(len(encoded.encode()), len(original.encode()))
+                compact = json.loads(encoded)
+                self.assertEqual(set(compact), {"property", "sha256", "judges"})
+                for judge in compact["judges"]:
+                    self.assertEqual(set(judge), {"session", "reads", "orderCheck"})
+                    judge.update(property=compact["property"], sha256=compact["sha256"])
+                self.assertEqual({"judges": compact["judges"]}, json.loads(original))
+            self.returns("panel", *inbox, "--compact", "--expect-inbox", "outdated", code=1)
+            self.returns("panel", *inbox[:-2], "--compact", code=1)
+            self.returns("panel", *inbox, "--compact", "--compact", code=1)
