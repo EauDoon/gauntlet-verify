@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/gauntlet-verify"
@@ -56,6 +58,88 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertNotEqual(first.stdout, second.stdout)
         self.assertEqual(json.loads((folder / "operator-key.json").read_text()), key)
+
+    def test_panel_setup_keeps_reader_folders_separate_and_works_after_a_move(self):
+        old_ids = set()
+        originals = {self.reference.read_bytes(), self.attempt.read_bytes()}
+        for count in (2, 3):
+            result = self.run_helper("Clarity", "--judges", str(count))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            panel = Path(result.stdout.strip()).rename(self.work / f"saved panel {count}")
+            operator = panel / "operator"
+            readers = panel / "readers"
+            ids = json.loads((operator / "sessions.json").read_bytes())
+            names = [f"judge-{n}" for n in range(1, count + 1)]
+            self.assertEqual(list(ids), names)
+            self.assertEqual(len(set(ids.values())), count)
+            self.assertTrue(old_ids.isdisjoint(ids.values()))
+            old_ids.update(ids.values())
+            self.assertEqual(sorted(p.name for p in readers.iterdir()), names)
+            sessions, replies, expected = [], [], []
+            for name in names:
+                folder = operator / name / "returns"
+                sessions.extend(["--judge", folder, "--expect-session", ids[name]])
+                self.assertEqual(sorted(p.name for p in (readers / name).iterdir()), ["reader-1", "reader-2"])
+                orders = []
+                for i in (1, 2):
+                    reader = readers / name / f"reader-{i}"
+                    packet = reader / f"reader-{i}.json"
+                    form = reader / f"reply-{i}.json"
+                    self.assertEqual(set(reader.iterdir()), {packet, form})
+                    data = json.loads(packet.read_bytes())
+                    self.assertEqual(set(data), {"A", "B", "property", "instructions"})
+                    self.assertEqual(data["property"], "Clarity")
+                    orders.append((data["A"].encode(), data["B"].encode()))
+                    self.assertEqual(set(orders[-1]), originals)
+                    reply = json.loads(form.read_bytes())
+                    self.assertEqual(reply, {"session": ids[name], "pick": None, "observations": "",
+                        "packetSha256": hashlib.sha256(packet.read_bytes()).hexdigest()})
+                    # Identify the blue text from the blind packet alone.
+                    pick = "A" if "blue" in data["A"] else "B"
+                    note = f"{name}, reading {i} mentions blue."
+                    path = panel / f"{name}-{i}.json"
+                    path.write_text(json.dumps(dict(reply, pick=pick, observations=note)), encoding="utf-8")
+                    replies[:0] = ["--reply", path]
+                    expected.append(("attempt", note))
+                self.assertEqual(orders[0], orders[1][::-1])
+            check = json.loads(self.returns("panel-check", *sessions, *replies, "--pin-inbox"))
+            self.assertTrue(check["complete"])
+            args = [*sessions, *replies, "--compact", "--expect-inbox", check["inboxId"]]
+            report = json.loads(self.returns("panel", *args))
+            self.assertEqual([(r["source"], r["observations"]) for j in report["judges"] for r in j["reads"]],
+                             expected)
+            self.returns("panel", *args[:3], ids["judge-2"], *args[4:], code=1)
+
+    def test_panel_setup_discards_partial_work_when_the_draft_changes(self):
+        # Simulate an edit after the first session, before the other judges are ready.
+        with patch.object(sys, "path", [str(self.installed), *sys.path]), patch.dict(sys.modules):
+            import judge_returns
+            prepare = runpy.run_path(str(self.installed / "judge_packets.py"))["prepare_panel"]
+            start = judge_returns.start
+
+            def edit_after_start(pair, **checks):
+                folder = start(pair, **checks)
+                self.attempt.write_bytes(b"Revised instruction.")
+                return folder
+
+            with patch.object(judge_returns, "start", edit_after_start), self.assertRaisesRegex(ValueError, "attempt"):
+                prepare(self.reference, self.attempt, "Clarity", self.output, 3)
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_invalid_panel_setup_preserves_prior_runs_and_single_pair_stays_standalone(self):
+        saved = Path(self.run_helper("Clarity", "--judges", "2").stdout.strip())
+        original = (saved / "operator/sessions.json").read_bytes()
+        for args in (("--judges", "2", "--judges=3"), ("--judges", "1"), ("--judges", "4")):
+            result = self.run_helper("Clarity", *args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+        (self.installed / "judge_returns.py").rename(self.work / "away.py")
+        result = self.run_helper("Clarity", "--judges", "2")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(list(self.output.iterdir()), [saved])
+        self.assertEqual((saved / "operator/sessions.json").read_bytes(), original)
+        self.assertEqual(self.run_helper().returncode, 0)
 
     def test_repeated_packet_options_leave_both_destinations_empty(self):
         other = self.work / "other.md"
