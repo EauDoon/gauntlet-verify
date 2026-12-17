@@ -760,3 +760,42 @@ class JudgePacketTest(unittest.TestCase):
             self.assertIn(f"{label} 2: reply belongs to another return session", error(a[1]))
         self.assertFalse(list(b.glob("handoff-*")))
         self.assertEqual(len(json.loads(self.returns("collect", b, first, second))["reads"]), 2)
+
+    def test_panel_handoff_routes_only_missing_readers_in_a_shuffled_inbox(self):
+        sessions = [Path(self.returns("start", Path(self.run_helper().stdout.strip())).strip()) for _ in range(3)]
+        judges = [arg for s in sessions for arg in ("--judge", s)]
+        ids = [arg for s in sessions for arg in ("--expect-session", self.returns("session-id", s).strip())]
+        notes = self.work / "notes"
+        notes.write_text("Private observations", encoding="utf-8")
+        replies = []
+
+        def answer(folder, i, source):
+            path = self.work / f"received-{len(replies)}"
+            self.returns("respond", source / f"reader-{i}.json", folder / f"reply-{i}.json",
+                         "--pick", "A", "--notes", notes, "--out", path)
+            replies.extend(["--reply", path])
+
+        for j, i in ((2, 2), (1, 2), (1, 1)):
+            answer(sessions[j - 1], i, sessions[j - 1].parent)
+        dest = self.work / "handoffs"
+        dest.mkdir()
+        args = ["panel-handoff", *judges, "--out-parent", dest]
+        for invalid in (ids[:-2] + ids[:2], ids + replies[:2], ids + ["--out-parent", dest]):
+            self.returns(*args, *invalid, *replies, code=1)
+            self.assertEqual(list(dest.iterdir()), [])
+        out = Path(self.returns(*args, *ids, *replies).strip())
+        self.assertEqual(out.parent, dest)
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["judge-2", "judge-3"])
+        self.assertEqual(sorted(str(p.relative_to(out)) for p in out.glob("*/*")),
+                         ["judge-2/reader-1", "judge-3/reader-1", "judge-3/reader-2"])
+        for j, i in ((3, 2), (2, 1), (3, 1)):
+            folder = out / f"judge-{j}" / f"reader-{i}"
+            packet, form = f"reader-{i}.json", f"reply-{i}.json"
+            self.assertEqual(set(folder.iterdir()), {folder / packet, folder / form})
+            self.assertEqual((folder / packet).read_bytes(), (sessions[j - 1].parent / packet).read_bytes())
+            self.assertEqual((folder / form).read_bytes(), (sessions[j - 1] / form).read_bytes())
+            answer(folder, i, folder)
+        self.returns(*args, *ids, *replies, code=1)
+        self.assertEqual(list(dest.iterdir()), [out])
+        self.assertTrue(json.loads(self.returns("panel-check", *judges, *ids, *replies))["complete"])
+        self.assertEqual(len(json.loads(self.returns("panel", *judges, *ids, *replies))["judges"]), 3)
