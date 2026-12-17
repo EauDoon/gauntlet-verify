@@ -732,3 +732,31 @@ class JudgePacketTest(unittest.TestCase):
         packet = pair / "reader-1.json"
         packet.write_bytes(b"\xef\xbb\xbf" + packet.read_bytes())
         self.returns("collect", session, *replies, code=1)
+
+    def test_single_and_grouped_errors_locate_the_file_without_reading_the_picks(self):
+        def judge():
+            session = Path(self.returns("start", Path(self.run_helper().stdout.strip())).strip())
+            paths = [session / f"reply-{i}.json" for i in (2, 1)]
+            for path in paths:
+                reply = dict(json.loads(path.read_bytes()), pick="A", observations="Private note")
+                path.write_text(json.dumps(reply), encoding="utf-8")
+            return session, *paths
+
+        a = judge()
+        b, first, second = judge()
+        invalid = self.work / "unfinished.json"
+        invalid.write_text("Private note", encoding="utf-8")
+        for command, args, flag, label in (
+            ("check", [b], [], "reply"),
+            ("collect", [b], [], "reply"),
+            ("handoff", [b, "--received"], ["--received"], "--received"),
+            ("panel", ["--judge", *a, "--judge", b], [], "--judge 2 reply"),
+        ):
+            def error(path):
+                return self.returns(command, *args, first, *flag, path, code=1).strip()
+
+            self.assertEqual(error(invalid), f"judge returns: {label} 2: invalid JSON")
+            self.assertEqual(error(first), f"judge returns: {label} 2: same packet as {label} 1")
+            self.assertIn(f"{label} 2: reply belongs to another return session", error(a[1]))
+        self.assertFalse(list(b.glob("handoff-*")))
+        self.assertEqual(len(json.loads(self.returns("collect", b, first, second))["reads"]), 2)
