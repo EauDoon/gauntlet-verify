@@ -822,3 +822,48 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual([j["replyByPacket"] for j in empty["judges"]], [{}, {}])
         self.returns(*args, "--show-routing", "--show-routing", code=1)
         self.returns(*args, "--show-routing", "--reply", files[0], "--reply", files[0], code=1)
+
+    def test_panel_inbox_pin_catches_late_corrections_before_resend_or_collection(self):
+        folders = [Path(self.returns("start", self.run_helper().stdout.strip()).strip()) for _ in range(2)]
+        judges = [arg for s in folders for arg in ("--judge", s)]
+        files = []
+        for s in folders:
+            for i in (1, 2):
+                path = s / f"reply-{i}.json"
+                reply = dict(json.loads(path.read_bytes()), pick="A", observations="Original note")
+                path.write_text(json.dumps(reply), encoding="utf-8")
+                files.append(path)
+
+        def inbox(paths):
+            return [arg for p in paths for arg in ("--reply", p)]
+
+        def pin(paths):
+            raw = self.returns("panel-check", *judges, *inbox(paths), "--pin-inbox", "--show-routing")
+            self.assertNotIn("Original note", raw)
+            result = json.loads(raw)
+            value = result.pop("inboxId")
+            self.assertRegex(value, "^[0-9a-f]{64}$")
+            self.assertEqual(result, json.loads(self.returns("panel-check", *judges, *inbox(paths), "--show-routing")))
+            return ["--expect-inbox", value]
+
+        partial = pin(files[:-1])
+        full = pin(files)
+        self.assertNotEqual(partial, full)
+        dest = self.work / "destination"
+        dest.mkdir()
+        resend = ["panel-handoff", *judges, "--out-parent", dest, *inbox(files[:-1])]
+        self.returns(*resend, *full, code=1)
+        saved = json.loads(files[0].read_bytes())
+        files[0].write_text(json.dumps(dict(saved, observations="Corrected note")), encoding="utf-8")
+        self.returns(*resend, *partial, code=1)
+        self.assertEqual(list(dest.iterdir()), [])
+        for cmd in ("panel-check", "panel"):
+            self.returns(cmd, *judges, *inbox(files), *full, code=1)
+        files[0].write_text(json.dumps(saved, indent=4, sort_keys=True), encoding="utf-8")
+        self.returns(*resend, *partial)
+        files[0] = files[0].rename(self.work / "renamed.json")
+        self.assertEqual(pin(files[::-1]), full)
+        self.returns("panel", *judges, *inbox(files), *full, *full, code=1)
+        self.returns("panel", *judges, *inbox(files), "--expect-inbox", "", code=1)
+        self.assertEqual(self.returns("panel", *judges, *inbox(files[::-1]), *full),
+                         self.returns("panel", *judges, *inbox(files)))

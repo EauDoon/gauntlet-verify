@@ -273,7 +273,13 @@ class RoutedJudge(NamedTuple):
     pins: dict
 
 
-def route_panel(folders, replies, **checks):
+def inbox_id(judges):
+    # Judge order determines handoff folders. File order and JSON formatting do not.
+    readings = [(j.session, j.pins, j.reads) for j in judges]
+    return digest(json.dumps(readings, sort_keys=True, separators=(",", ":")).encode())
+
+
+def route_panel(folders, replies, *, expected_inbox=None, **checks):
     sessions = panel_sessions(folders, **checks)
     # Keep the supplied file numbers so coordinators can group replies without reading them.
     capacity = len(sessions) * len(PACKETS)
@@ -291,10 +297,12 @@ def route_panel(folders, replies, **checks):
         reads = validate_answers(pins, session, answers.items())
         judges.append(RoutedJudge(key, session, brief[0], reads, list(answers), pins))
     require(len(replies) <= capacity, "too many replies for the panel")
+    if expected_inbox is not None:
+        require(inbox_id(judges) == expected_inbox, "panel differs from the checked inbox, run panel-check again")
     return judges
 
 
-def panel_check(folders, replies, *, show_routing=False, **checks):
+def panel_check(folders, replies, *, show_routing=False, pin_inbox=False, **checks):
     routed = route_panel(folders, replies, **checks)
     judges = []
     for judge in routed:
@@ -303,7 +311,10 @@ def panel_check(folders, replies, *, show_routing=False, **checks):
             # Both are in submission order. The public received list is in packet order.
             row["replyByPacket"] = dict(zip(judge.reads, judge.reply_numbers))
         judges.append(row)
-    return {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
+    result = {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
+    if pin_inbox:
+        result["inboxId"] = inbox_id(routed)
+    return result
 
 
 def panel_handoff(folders, replies, parent, **checks):
@@ -331,6 +342,7 @@ def panel(groups, *, replies=None, **checks):
                 "both replies are required for every judge, use panel-check to see missing packets")
         return {"judges": [report(j.key, j.session, j.property_name, j.reads) for j in routed]}
 
+    require("expected_inbox" not in checks, "use --reply with --expect-inbox")
     require(all(len(group) == 3 for group in groups), "supply a session and two replies per judge or use --reply")
     sessions = panel_sessions([group[0] for group in groups], **checks)
     judges = []
@@ -391,6 +403,7 @@ if __name__ == "__main__":
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
+    pending.add_argument("--pin-inbox", action="count", default=0, help="include an ID for the checked readings")
     pending.add_argument("--show-routing", action="count", default=0,
                          help="show the reply number for each received packet")
     resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
@@ -401,6 +414,8 @@ if __name__ == "__main__":
     for command in (viewer, answer, export, checker, reader):
         command.add_argument("--expect-session", action="append", metavar="ID", help="match the retained session ID")
     for command in (group, pending, resend):
+        command.add_argument("--expect-inbox", action="append", metavar="ID",
+                             help="match the panel and readings saved by panel-check --pin-inbox (use --reply)")
         command.add_argument("--expect-session", action="append", metavar="ID",
                              help="supply one retained session ID per --judge, in judge order")
     for command in (starter, identifier, export, checker, reader, group, pending, resend):
@@ -427,6 +442,9 @@ if __name__ == "__main__":
             checks = {}
             if args.command in ("panel", "panel-check", "panel-handoff"):
                 checks["expected_sessions"] = args.expect_session
+                if args.expect_inbox:
+                    require(len(args.expect_inbox) == 1, "supply --expect-inbox only once")
+                    checks["expected_inbox"] = args.expect_inbox[0]
             elif expected is not None:
                 checks["expected_session"] = expected
             for option in ("reference", "attempt", "property"):
@@ -443,7 +461,9 @@ if __name__ == "__main__":
                 print(panel_handoff(args.judge, args.reply, args.out_parent[0], **checks))
             elif args.command == "panel-check":
                 require(args.show_routing <= 1, "supply --show-routing only once")
-                result = panel_check(args.judge, args.reply, show_routing=args.show_routing, **checks)
+                require(args.pin_inbox <= 1, "supply --pin-inbox only once")
+                result = panel_check(args.judge, args.reply, show_routing=args.show_routing,
+                                     pin_inbox=args.pin_inbox, **checks)
                 print(json.dumps(result, indent=2))
             elif args.command == "panel":
                 print(json.dumps(panel(args.judge, replies=args.reply, **checks), ensure_ascii=False, indent=2))
