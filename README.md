@@ -260,6 +260,8 @@ python3 judge_returns.py panel \
   --reference reference.md --attempt draft.md --property "$PROPERTY"
 ```
 
+For a shorter coordinator handoff, add `--compact` to either form of `panel`. The one-line JSON contains the shared `property` and `sha256` once at the top level. Each entry in `judges` keeps the session, both complete readings and the order check, in the same order as the standard report. Repeated observations and dissenting picks stay separate. To recover the standard report, copy the two shared fields into each judge and keep just the `judges` array under its usual key. Use this only after collecting every reply, when the coordinator is ready to see picks.
+
 If any judge is missing a reply, `panel` exits 1 without showing any results. Use `panel-check` to see which packets are missing. If your replies are already grouped, you can still give both paths after each session. Use one form per command.
 
 ```sh
