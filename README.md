@@ -116,7 +116,7 @@ python3 judge_packets.py --reference reference.md --attempt draft.md \
 
 The helper skips creating packets when the texts are identical after ignoring a leading UTF-8 byte order mark and treating CRLF, CR and LF as the same line break. Indentation, extra lines and wording still count. For distinct texts it keeps the original bytes and hashes.
 
-Supply each option once. To change a saved command, replace the old value. A repeated option exits 1 before writing any packets, even when the values match. On success the command prints a new directory. The two reader packets contain the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. Prepare a separate pair for each judge on a panel.
+Supply each option once. To change a saved command, replace the old value. A repeated option exits 1 before writing any packets, even when the values match. On success the command prints a new directory. The two reader packets contain the same texts in opposite order. Keep `operator-key.json` for yourself. It maps each pick to the attempt and records the exact input hashes. Check the texts and property for identifying details before handoff. For a full panel, [prepare all judges at once](#prepare-a-panel) instead of repeating the single-judge steps.
 
 Set `PAIR` to that directory. Before handing out the packets, check both files and the comparison property against the saved pair. This keeps a review of tone separate from a review of clarity on the same texts.
 
@@ -212,9 +212,30 @@ The two completed files can arrive in either order. The report maps each pick ba
 
 These patterns alone cannot establish bias or decide a pass. Use the judges' craft and identity tells to decide the next round. Starting another return session creates fresh forms, including for a packet pair prepared with an earlier version.
 
+#### Prepare a panel
+
+Use `--judges 2` or `--judges 3` with both Python helpers in the same directory. This creates a separate packet pair and return session per judge, checks them against the same texts and property, and prepares both reading orders. It prints the new panel directory on success.
+
+```sh
+PROPERTY="Clarity of the first instruction"
+PANEL=$(python3 judge_packets.py --reference reference.md --attempt draft.md \
+  --property "$PROPERTY" --out-parent . --judges 2)
+```
+
+Check that the command succeeded before sharing any files. Inspect the texts and property for identifying details. Give each fresh context **only its own reader folder**, for example `$PANEL/readers/judge-1/reader-2`. It contains one packet and its blank reply form. A two-judge panel needs four contexts. A three-judge panel needs six. You choose and contact the readers.
+
+Keep `$PANEL/operator` private. Save a separate copy of `$PANEL/operator/sessions.json` when issuing the forms. It maps each judge to the session ID you can give that judge's readers. Use the following session paths for the collection commands below.
+
+```sh
+RETURNS_1="$PANEL/operator/judge-1/returns"
+RETURNS_2="$PANEL/operator/judge-2/returns"
+```
+
+For three judges, add `RETURNS_3="$PANEL/operator/judge-3/returns"` and supply all three sessions. Running setup again creates a fresh panel with new IDs. To resend a lost folder for the current round, use `panel-handoff` with the original sessions.
+
 #### Collect a panel
 
-For two or three judges, prepare a separate packet pair and return session for each. Keep calibration replies separate from the current round.
+Use the panel's session paths or a separate packet pair and return session prepared individually for each judge. Keep calibration replies separate from the current round.
 
 To check the intended sessions on `panel-check` or either form of `panel`, supply one `--expect-session` per `--judge` in judge order. For two judges, add `--expect-session "$ID_1" --expect-session "$ID_2"`. Reorder the IDs when you reorder judges. Reply file order has no effect on this check. Omit all IDs for a review using only the saved folders.
 

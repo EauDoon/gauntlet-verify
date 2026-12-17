@@ -1,4 +1,4 @@
-"""Prepare the two blind judging packets for a pair of UTF-8 text artifacts."""
+"""Prepare a blind comparison of two UTF-8 texts for one judge or a panel."""
 
 import argparse
 import hashlib
@@ -61,17 +61,49 @@ def prepare(reference, attempt, property_name, out_parent):
     return folder
 
 
+def prepare_panel(reference, attempt, property_name, out_parent, count):
+    # Single-pair users can still run judge_packets.py on its own.
+    from judge_returns import panel_handoff, read_object, start, write_json
+
+    checks = dict(reference=reference, attempt=attempt, expected_property=property_name)
+    panel = Path(tempfile.mkdtemp(prefix="judge-panel-", dir=out_parent)).resolve()
+    try:
+        operator = panel / "operator"
+        operator.mkdir()
+        folders = []
+        sessions = {}
+        for number in range(1, count + 1):
+            name = f"judge-{number}"
+            pair = prepare(reference, attempt, property_name, operator).rename(operator / name)
+            returns = start(pair, **checks).rename(pair / "returns")
+            folders.append(returns)
+            session, _ = read_object(returns / "session.json")
+            sessions[name] = session["session"]
+
+        # Recheck all inputs and session IDs together before issuing any reader folders.
+        handoff = panel_handoff(folders, [], panel, expected_sessions=list(sessions.values()), **checks)
+        handoff.rename(panel / "readers")
+        write_json(operator / "sessions.json", sessions)
+    except BaseException:
+        shutil.rmtree(panel)
+        raise
+    return panel
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", action="append", required=True, type=Path)
     parser.add_argument("--attempt", action="append", required=True, type=Path)
     parser.add_argument("--property", action="append", required=True, help="the single property the attempt should match")
     parser.add_argument("--out-parent", action="append", required=True, type=Path, help="existing directory for the new packet set")
+    parser.add_argument("--judges", action="append", type=int, choices=(2, 3),
+                        help="prepare a panel with separate sessions and reader folders (requires judge_returns.py)")
     args = parser.parse_args()
     try:
         for option, values in vars(args).items():
-            if len(values) != 1:
+            if values is not None and len(values) != 1:
                 raise ValueError(f"supply --{option.replace('_', '-')} only once")
-        print(prepare(args.reference[0], args.attempt[0], args.property[0], args.out_parent[0]))
-    except (OSError, ValueError) as error:
+        inputs = (args.reference[0], args.attempt[0], args.property[0], args.out_parent[0])
+        print(prepare_panel(*inputs, args.judges[0]) if args.judges else prepare(*inputs))
+    except (ImportError, OSError, ValueError) as error:
         parser.exit(1, f"judge packets: {error}\n")
