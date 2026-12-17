@@ -191,6 +191,8 @@ python3 judge_returns.py check "$RETURNS" first-return.json \
 
 The result lists only the `received` and `missing` packet names. It reveals no picks, observations or source assignments. A stale session, incomplete reply or changed input exits 1 with no report. The check is read-only and counts only the files you pass, so include both replies together to check for duplicates.
 
+If a reply might be corrected between checking and collection, add `--pin-inbox` to `check` and save its `inboxId`. Supply `--expect-inbox "$INBOX_ID"` on `check`, `handoff` or `collect` to require the same readings. A one-reply ID works with `handoff --received` for that reply. Check both files together for a new ID before collecting. A changed pick or observation stops the command. Renaming or reordering files and reformatting the JSON leave the ID unchanged.
+
 If a file fails, `check` and `collect` count replies from 1 in the order you supplied them. `handoff` counts `--received` arguments the same way. In a grouped panel, `--judge 2 reply 1` means the first reply after the second session. A duplicate names both positions so you can resolve it without opening the replies.
 
 Once both arrive, use `collect` to see the picks and check that the judges read the files you are about to revise.
