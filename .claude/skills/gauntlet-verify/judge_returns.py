@@ -361,6 +361,14 @@ def panel(groups, *, replies=None, **checks):
     return {"judges": judges}
 
 
+def compact_panel(result):
+    # panel_sessions verified that these fields match for every judge.
+    judges = result["judges"]
+    return {"property": judges[0]["property"], "sha256": judges[0]["sha256"],
+            "judges": [{"session": j["session"], "reads": j["reads"], "orderCheck": j["orderCheck"]}
+                       for j in judges]}
+
+
 def report(key, session, prop, reads):
     results = []
     for name in PACKETS:
@@ -407,6 +415,8 @@ if __name__ == "__main__":
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
     group = commands.add_parser("panel", help="collect two or three judges for the same comparison")
+    group.add_argument("--compact", action="count", default=0,
+                       help="print one shared property and source hash pair, keeping all readings")
     group.add_argument("--judge", action="append", required=True, nargs="+", type=Path, metavar="PATH",
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
@@ -478,7 +488,12 @@ if __name__ == "__main__":
                 result = panel_check(args.judge, args.reply, show_routing=args.show_routing, **checks)
                 print(json.dumps(result, indent=2))
             elif args.command == "panel":
-                print(json.dumps(panel(args.judge, replies=args.reply, **checks), ensure_ascii=False, indent=2))
+                require(args.compact <= 1, "supply --compact only once")
+                result = panel(args.judge, replies=args.reply, **checks)
+                if args.compact:
+                    print(json.dumps(compact_panel(result), ensure_ascii=False, separators=(",", ":")))
+                else:
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
