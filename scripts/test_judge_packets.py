@@ -867,3 +867,35 @@ class JudgePacketTest(unittest.TestCase):
         self.returns("panel", *judges, *inbox(files), "--expect-inbox", "", code=1)
         self.assertEqual(self.returns("panel", *judges, *inbox(files[::-1]), *full),
                          self.returns("panel", *judges, *inbox(files)))
+
+    def test_single_inbox_pin_prevents_a_changed_pick_between_check_and_collection(self):
+        session = Path(self.returns("start", self.run_helper().stdout.strip()).strip())
+        first, second = [session / f"reply-{i}.json" for i in (1, 2)]
+        for path in (first, second):
+            reply = dict(json.loads(path.read_bytes()), pick="A", observations="Private note")
+            path.write_text(json.dumps(reply), encoding="utf-8")
+        expected = ["--expect-session", self.returns("session-id", session).strip()]
+
+        def pin(*paths):
+            plain = json.loads(self.returns("check", session, *paths))
+            result = json.loads(self.returns("check", session, *paths, *expected, "--pin-inbox"))
+            value = result.pop("inboxId")
+            self.assertRegex(value, "^[0-9a-f]{64}$")
+            self.assertEqual(result, plain)
+            return ["--expect-inbox", value]
+
+        partial, full = pin(first), pin(first, second)
+        original = first.read_bytes()
+        first.write_text(json.dumps(dict(json.loads(original), pick="B")), encoding="utf-8")
+        self.returns("check", session, first, *partial, code=1)
+        self.returns("handoff", session, "--received", first, *partial, *expected, code=1)
+        self.assertFalse(list(session.glob("handoff-*")))
+        self.returns("collect", session, second, first, *full, code=1)
+        first.write_bytes(original)
+        self.assertEqual(pin(second, first), full)
+        out = Path(self.returns("handoff", session, "--received", first, *partial, *expected).strip())
+        self.assertEqual(list(out.iterdir()), [out / "reader-2"])
+        self.returns("check", session, first, "--pin-inbox", "--pin-inbox", code=1)
+        self.returns("collect", session, first, second, *full, *full, code=1)
+        self.assertEqual(self.returns("collect", session, second, first, *full, *expected),
+                         self.returns("collect", session, first, second))

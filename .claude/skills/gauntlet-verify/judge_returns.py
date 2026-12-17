@@ -154,8 +154,7 @@ def write_missing(folder, out, session, pins, reads):
 
 
 def handoff(folder, *, received=(), **checks):
-    _, pins, _, session = read_session(folder, **checks)
-    reads = validate_group(pins, session, received, "--received")
+    _, pins, _, session, reads = validate_replies(folder, received, label="--received", **checks)
     require(len(reads) < len(PACKETS), "both replies have arrived, use collect")
     out = Path(tempfile.mkdtemp(prefix="handoff-", dir=folder)).resolve()
     try:
@@ -204,16 +203,27 @@ def validate_answers(pins, session_id, answers, label="--reply"):
     return reads
 
 
-def validate_replies(folder, replies, **checks):
+def inbox_id(readings):
+    # Judge order determines handoff folders. File order and JSON formatting do not.
+    return digest(json.dumps(readings, sort_keys=True, separators=(",", ":")).encode())
+
+
+def validate_replies(folder, replies, *, label="reply", expected_inbox=None, **checks):
     key, pins, brief, session_id = read_session(folder, **checks)
-    reads = validate_group(pins, session_id, replies)
-    return key, session_id, brief, reads
+    reads = validate_group(pins, session_id, replies, label)
+    if expected_inbox is not None:
+        require(inbox_id([(session_id, pins, reads)]) == expected_inbox,
+                "replies differ from the checked inbox, run check again")
+    return key, pins, brief, session_id, reads
 
 
-def check(folder, replies, **checks):
+def check(folder, replies, *, pin_inbox=False, **checks):
     require(1 <= len(replies) <= 2, "check one or two replies")
-    _, _, _, reads = validate_replies(folder, replies, **checks)
-    return progress(reads)
+    _, pins, _, session, reads = validate_replies(folder, replies, **checks)
+    result = progress(reads)
+    if pin_inbox:
+        result["inboxId"] = inbox_id([(session, pins, reads)])
+    return result
 
 
 def progress(reads):
@@ -223,7 +233,7 @@ def progress(reads):
 
 def collect(folder, replies, **checks):
     require(len(replies) == 2, "collect both replies")
-    key, session, brief, reads = validate_replies(folder, replies, **checks)
+    key, _, brief, session, reads = validate_replies(folder, replies, **checks)
     return report(key, session, brief[0], reads)
 
 
@@ -273,10 +283,8 @@ class RoutedJudge(NamedTuple):
     pins: dict
 
 
-def inbox_id(judges):
-    # Judge order determines handoff folders. File order and JSON formatting do not.
-    readings = [(j.session, j.pins, j.reads) for j in judges]
-    return digest(json.dumps(readings, sort_keys=True, separators=(",", ":")).encode())
+def panel_inbox_id(judges):
+    return inbox_id([(j.session, j.pins, j.reads) for j in judges])
 
 
 def route_panel(folders, replies, *, expected_inbox=None, **checks):
@@ -298,7 +306,7 @@ def route_panel(folders, replies, *, expected_inbox=None, **checks):
         judges.append(RoutedJudge(key, session, brief[0], reads, list(answers), pins))
     require(len(replies) <= capacity, "too many replies for the panel")
     if expected_inbox is not None:
-        require(inbox_id(judges) == expected_inbox, "panel differs from the checked inbox, run panel-check again")
+        require(panel_inbox_id(judges) == expected_inbox, "panel differs from the checked inbox, run panel-check again")
     return judges
 
 
@@ -313,7 +321,7 @@ def panel_check(folders, replies, *, show_routing=False, pin_inbox=False, **chec
         judges.append(row)
     result = {"complete": all(not judge["missing"] for judge in judges), "judges": judges}
     if pin_inbox:
-        result["inboxId"] = inbox_id(routed)
+        result["inboxId"] = panel_inbox_id(routed)
     return result
 
 
@@ -403,7 +411,10 @@ if __name__ == "__main__":
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
-    pending.add_argument("--pin-inbox", action="count", default=0, help="include an ID for the checked readings")
+    for command in (checker, pending):
+        command.add_argument("--pin-inbox", action="count", default=0, help="include an ID for the checked readings")
+    for command in (checker, reader, export):
+        command.add_argument("--expect-inbox", action="append", metavar="ID", help="match replies saved by check --pin-inbox")
     pending.add_argument("--show-routing", action="count", default=0,
                          help="show the reply number for each received packet")
     resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
@@ -442,11 +453,14 @@ if __name__ == "__main__":
             checks = {}
             if args.command in ("panel", "panel-check", "panel-handoff"):
                 checks["expected_sessions"] = args.expect_session
-                if args.expect_inbox:
-                    require(len(args.expect_inbox) == 1, "supply --expect-inbox only once")
-                    checks["expected_inbox"] = args.expect_inbox[0]
             elif expected is not None:
                 checks["expected_session"] = expected
+            if getattr(args, "expect_inbox", None):
+                require(len(args.expect_inbox) == 1, "supply --expect-inbox only once")
+                checks["expected_inbox"] = args.expect_inbox[0]
+            if args.command in ("check", "panel-check"):
+                require(args.pin_inbox <= 1, "supply --pin-inbox only once")
+                checks["pin_inbox"] = bool(args.pin_inbox)
             for option in ("reference", "attempt", "property"):
                 values = getattr(args, option)
                 if values:
@@ -461,9 +475,7 @@ if __name__ == "__main__":
                 print(panel_handoff(args.judge, args.reply, args.out_parent[0], **checks))
             elif args.command == "panel-check":
                 require(args.show_routing <= 1, "supply --show-routing only once")
-                require(args.pin_inbox <= 1, "supply --pin-inbox only once")
-                result = panel_check(args.judge, args.reply, show_routing=args.show_routing,
-                                     pin_inbox=args.pin_inbox, **checks)
+                result = panel_check(args.judge, args.reply, show_routing=args.show_routing, **checks)
                 print(json.dumps(result, indent=2))
             elif args.command == "panel":
                 print(json.dumps(panel(args.judge, replies=args.reply, **checks), ensure_ascii=False, indent=2))
