@@ -231,6 +231,18 @@ If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. U
 
 For a session error, count `--judge` arguments from 1. If two sessions disagree, the error names both positions and the fields that differ. Check them against the intended `--reference`, `--attempt` and `--property` before collecting. The first judge can be the one using an older draft.
 
+To replace missing handoffs across the panel, use the same inbox and session order with `panel-handoff`. Choose an existing output directory.
+
+```sh
+HANDOFF=$(python3 judge_returns.py panel-handoff --out-parent . \
+  --judge "$RETURNS_1" --judge "$RETURNS_2" \
+  --expect-session "$ID_1" --expect-session "$ID_2" \
+  --reply second-b.json --reply first-a.json --reply second-a.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY")
+```
+
+Only missing readers get folders under the new directory. For example, if the first judge still needs reader 2, share only `$HANDOFF/judge-1/reader-2` with that reader. Judge numbers follow the order on this command. Each folder contains the original packet and a blank form for the same session. Keep the replies you already have. A duplicate, an invalid session or a complete panel leaves no new directory.
+
 When `complete` is true and you are ready to see the picks, change `panel-check` to `panel`. Supply the current paths to all replies in any order. The command matches each reply to its session and packet again, so earlier file numbers can change when you move or rename files.
 
 ```sh
