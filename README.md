@@ -231,6 +231,10 @@ Add `--show-routing` to `panel-check` when you need to locate one reader’s fil
 
 If a reply is invalid, both `panel-check` and `panel` exit 1 without a report. Use the `--reply` number in the error to locate the file in the current command. For example, `--reply 5: same packet as --reply 2` means the fifth and second files concern the same reading. If a correction arrives after the panel is complete, include it alongside the original in `panel-check` to locate the conflicting files. Confirm which one the reader intended, then rerun with only that version. Each run identifies one conflict at a time and never chooses a reply for you.
 
+If another coordinator will collect the panel or resend forms, add `--pin-inbox` to `panel-check` and retain the resulting `inboxId`. Add `--expect-inbox "$INBOX_ID"` to `panel-check`, `panel-handoff` or `panel` with the same judges in the same order. Use the separate `--reply` arguments. The ID covers the sessions, comparison packets, returned picks and observations. Renaming, reformatting or reordering reply files keeps the same ID.
+
+A new reply, a removed file or a corrected reading stops the command before it prints picks or creates a handoff. Check the updated inbox and retain a fresh ID after confirming the change. An ID for a partial inbox will differ from the completed one.
+
 For a session error, count `--judge` arguments from 1. If two sessions disagree, the error names both positions and the fields that differ. Check them against the intended `--reference`, `--attempt` and `--property` before collecting. The first judge can be the one using an older draft.
 
 To replace missing handoffs across the panel, use the same inbox and session order with `panel-handoff`. Choose an existing output directory.
