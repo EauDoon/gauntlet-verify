@@ -204,6 +204,15 @@ python3 judge_returns.py collect "$RETURNS" first-return.json second-return.json
 
 Supply both paths to check the exact bytes, including line endings. If either text changed, the command exits 1 without printing picks. Restore the reviewed versions or prepare a new pair for the revised texts. To read a past result using only its saved packets, key, session and replies, omit both paths.
 
+If you need the original files after editing or losing a draft, use the session ID you retained when you issued the forms. Choose an existing private directory for the output.
+
+```sh
+RESTORED=$(python3 judge_returns.py recover-sources "$RETURNS" \
+  --expect-session "$SESSION_ID" --property "$PROPERTY" --out-parent .)
+```
+
+Check for success before using the new folder. It contains `reference.txt` and `attempt.txt` with the original UTF-8 bytes, including any marker and line endings. You can pass those paths to `collect` to revisit the earlier comparison. Current working files stay untouched. The operator needs both original packets, the key and the saved session. Keep the folder private because the filenames reveal the source roles.
+
 The two completed files can arrive in either order. The report maps each pick back to the original text and preserves both observations. Read `orderCheck` alongside those observations.
 
 - `same-position` names the position picked twice. Two A picks select different texts because the order reverses.
