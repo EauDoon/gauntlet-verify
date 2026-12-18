@@ -862,6 +862,34 @@ class JudgePacketTest(unittest.TestCase):
         self.returns(*checked, code=1)
         self.assertEqual(self.returns(*args), original)
 
+    def test_operator_recovers_exact_sources_after_the_working_files_change(self):
+        self.reference.write_bytes(b"\xef\xbb\xbf" + self.reference.read_bytes())
+        self.attempt.write_bytes("A later café".encode())
+        originals = {"reference.txt": self.reference.read_bytes(), "attempt.txt": self.attempt.read_bytes()}
+        pair = Path(self.run_helper("Order").stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        issued = self.returns("session-id", session).strip()
+        self.reference.write_bytes(b"Updated reference")
+        self.attempt.write_bytes(b"Updated draft")
+        args = ["recover-sources", session, "--expect-session", issued, "--out-parent", self.output]
+        self.returns(*args, "--property", "Tone", code=1)
+        self.returns(*args[:3], "another", *args[4:], code=1)
+        self.returns(*args, "--expect-session", issued, code=1)
+        self.returns(*args, "--out-parent", self.output, code=1)
+        self.returns(*args[:2], *args[4:], code=2)
+        self.assertEqual(list(self.output.iterdir()), [pair])
+        restored = Path(self.returns(*args, "--property", "Order").strip())
+        self.assertNotEqual(restored, Path(self.returns(*args).strip()))
+        self.assertEqual({p.name: p.read_bytes() for p in restored.iterdir()}, originals)
+        self.assertEqual(self.reference.read_bytes(), b"Updated reference")
+        self.assertEqual(self.attempt.read_bytes(), b"Updated draft")
+        self.assertEqual(self.returns("session-id", session, "--reference", restored / "reference.txt",
+                                      "--attempt", restored / "attempt.txt").strip(), issued)
+        before = set(self.output.iterdir())
+        (pair / "reader-2.json").write_bytes(b"{}")
+        self.returns(*args, code=1)
+        self.assertEqual(set(self.output.iterdir()), before)
+
     def test_collect_editor_marked_returns_without_changing_packet_identity(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
