@@ -33,7 +33,7 @@ def schedule(claims, dependents, affected):
     return stages
 
 
-def plan(claims, changed, *, stages=False):
+def index_claims(claims):
     if not isinstance(claims, dict) or not claims:
         raise ValueError("supply a JSON object mapping claim IDs to lists of dependencies")
     dependents = {name: [] for name in claims}
@@ -45,6 +45,19 @@ def plan(claims, changed, *, stages=False):
                 raise ValueError(f"{name}: each dependency needs its own entry in the claim map")
             dependents[source].append(name)
 
+    return dependents
+
+
+def plan(claims, changed, *, stages=False, previous=None):
+    dependents = index_claims(claims)
+    result = {}
+    if previous is not None:
+        earlier = read_map(previous)
+        index_claims(earlier)
+        edits = [name for name, deps in claims.items()
+                 if name not in earlier or set(deps) != set(earlier[name])]
+        changed = [*changed, *edits]
+        result["removed"] = [name for name in earlier if name not in claims]
     # Start with all corrections so a shared conclusion gets one shortest explanation.
     via = {}
     for name in changed:
@@ -59,20 +72,33 @@ def plan(claims, changed, *, stages=False):
                 via[name] = source
                 pending.append(name)
     if stages:
-        return {"stages": schedule(claims, dependents, via)}
-    return {"recheck": [{"claim": name, "via": source} for name, source in via.items()]}
+        result["stages"] = schedule(claims, dependents, via)
+    else:
+        result["recheck"] = [{"claim": name, "via": source} for name, source in via.items()]
+    return result
+
+
+def read_map(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=claim_map)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("claims", type=Path, help="JSON object mapping each claim ID to the IDs it uses")
-    parser.add_argument("--changed", action="append", required=True, metavar="ID",
+    parser.add_argument("--changed", action="append", default=[], metavar="ID",
                         help="corrected or relabeled claim, repeat for every change")
+    parser.add_argument("--previous", action="append", type=Path, metavar="MAP",
+                        help="include new claims and changed dependencies since the earlier map")
     parser.add_argument("--stages", action="store_true",
                         help="group independent rechecks, putting affected inputs before their conclusions")
     args = parser.parse_args()
     try:
-        data = json.loads(args.claims.read_text(encoding="utf-8-sig"), object_pairs_hook=claim_map)
-        print(json.dumps(plan(data, args.changed, stages=args.stages), indent=2))
+        if not args.changed and not args.previous:
+            parser.error("supply --changed or --previous")
+        if args.previous and len(args.previous) != 1:
+            parser.error("supply --previous once")
+        prior = args.previous[0] if args.previous else None
+        result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior)
+        print(json.dumps(result, indent=2))
     except (OSError, ValueError) as error:
         parser.exit(1, f"recheck claims: {error}\n")
