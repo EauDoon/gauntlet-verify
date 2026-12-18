@@ -485,6 +485,36 @@ class JudgePacketTest(unittest.TestCase):
         report = json.loads(self.returns("panel", *chosen))
         self.assertEqual(report["judges"][0]["reads"][1]["observations"], "Corrected read")
 
+    def test_find_conflicts_and_unfinished_files_in_one_blind_inbox_check(self):
+        panel = Path(self.run_helper("Clarity", "--judges", "3").stdout.strip())
+        files = []
+        for form in sorted((panel / "readers").glob("*/*/reply-*.json")):
+            reply = dict(json.loads(form.read_bytes()), pick="B", observations="Private observation")
+            path = self.work / f"private-{len(files)}.json"
+            path.write_text(json.dumps(reply))
+            files.append(path)
+
+        def flags(paths):
+            return [arg for path in paths for arg in ("--reply", path)]
+
+        args = ["panel-check", "--panel-dir", panel, "--pin-inbox", "--show-routing"]
+        self.assertEqual(self.returns(*args, "--all-errors", *flags(files)), self.returns(*args, *flags(files)))
+        unfinished = self.work / "unfinished.json"
+        unfinished.write_text(json.dumps(dict(reply, observations="")))
+        invalid = self.work / "invalid.json"
+        invalid.write_text("Private unfinished answer")
+        mixed = flags([*files, files[2], files[0], unfinished, invalid])
+        message = self.returns(*args, "--all-errors", *mixed, code=1)
+        self.assertEqual(message.splitlines(), [
+            "judge returns: --reply 7: same packet as --reply 3",
+            "--reply 8: same packet as --reply 1",
+            "--reply 9: same packet as --reply 6",
+            "--reply 9: include the reader's observations",
+            "--reply 10: invalid JSON",
+        ])
+        self.returns(*args, "--all-errors", "--all-errors", code=1)
+        self.returns("panel", "--panel-dir", panel, *mixed, code=1)
+
     def test_check_reports_only_received_and_missing_packets(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
