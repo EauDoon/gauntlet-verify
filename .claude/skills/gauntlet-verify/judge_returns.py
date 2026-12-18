@@ -301,17 +301,36 @@ def panel_inbox_id(judges):
     return inbox_id([(j.session, j.pins, j.reads) for j in judges])
 
 
-def route_panel(folders, replies, *, expected_inbox=None, **checks):
+def route_panel(folders, replies, *, expected_inbox=None, all_errors=False, **checks):
     sessions = panel_sessions(folders, **checks)
     # Keep the supplied file numbers so coordinators can group replies without reading them.
     capacity = len(sessions) * len(PACKETS)
     inbox = {session: {} for session in sessions}
     # One extra file is enough to locate a duplicate or an invalid reply, even in a larger inbox.
-    for number, path in enumerate(replies[:capacity + 1], 1):
-        reply = read_answer(path, f"--reply {number}")
-        session = reply.get("session")
-        require(isinstance(session, str) and session in inbox, f"--reply {number}: reply belongs to another panel")
-        inbox[session][number] = reply
+    paths = replies if all_errors else replies[:capacity + 1]
+    errors = []
+    first = {}
+    for number, path in enumerate(paths, 1):
+        try:
+            reply = read_answer(path, f"--reply {number}")
+            session = reply.get("session")
+            require(isinstance(session, str) and session in inbox, f"--reply {number}: reply belongs to another panel")
+            if all_errors:
+                # Check each file independently so a bad reading cannot hide a later correction.
+                pins = sessions[session][1]
+                packet = reply.get("packetSha256")
+                if packet in pins["packetSha256"].values():
+                    original = first.setdefault((session, packet), number)
+                    if original != number:
+                        errors.append(f"--reply {number}: same packet as --reply {original}")
+                validate_answers(pins, session, [(number, reply)])
+            inbox[session][number] = reply
+        except ValueError as error:
+            if not all_errors:
+                raise
+            errors.append(str(error))
+    if errors:
+        raise ValueError("\n".join(errors))
 
     judges = []
     for session, (key, pins, brief) in sessions.items():
@@ -439,6 +458,8 @@ if __name__ == "__main__":
         command.add_argument("--pin-inbox", action="count", default=0, help="include an ID for the checked readings")
     for command in (checker, reader, export):
         command.add_argument("--expect-inbox", action="append", metavar="ID", help="match replies saved by check --pin-inbox")
+    pending.add_argument("--all-errors", action="count", default=0,
+                         help="check every supplied reply and list all conflicting files and invalid readings")
     pending.add_argument("--show-routing", action="count", default=0,
                          help="show the reply number for each received packet")
     resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
@@ -513,7 +534,9 @@ if __name__ == "__main__":
                 print(panel_handoff(args.judge, args.reply, args.out_parent[0], **checks))
             elif args.command == "panel-check":
                 require(args.show_routing <= 1, "supply --show-routing only once")
-                result = panel_check(args.judge, args.reply, show_routing=args.show_routing, **checks)
+                require(args.all_errors <= 1, "supply --all-errors only once")
+                result = panel_check(args.judge, args.reply, show_routing=args.show_routing,
+                                     all_errors=bool(args.all_errors), **checks)
                 print(json.dumps(result, indent=2))
             elif args.command == "panel":
                 require(args.compact <= 1, "supply --compact only once")
