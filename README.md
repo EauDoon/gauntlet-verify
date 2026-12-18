@@ -279,6 +279,16 @@ If another coordinator will collect the panel or resend forms, add `--pin-inbox`
 
 A new reply, a removed file or a corrected reading stops the command before it prints picks or creates a handoff. Check the updated inbox and retain a fresh ID after confirming the change. An ID for a partial inbox will differ from the completed one.
 
+To keep the checked readings when more replies arrive, give `panel-check` the old files as `--reply` and each new file as `--add-reply`.
+
+```sh
+python3 judge_returns.py panel-check --panel-dir "$PANEL" --expect-roster saved-sessions.json \
+  --expect-inbox "$INBOX_ID" --reply first-a.json --reply second-b.json \
+  --add-reply first-b.json --add-reply second-a.json
+```
+
+This checks the prior readings against the retained ID and returns a new `inboxId` covering all the files. File numbers count the old group first, then the additions. A changed or missing earlier reading or a duplicate stops the update. Use the new ID and list all files as `--reply` for collection.
+
 For a session error, count `--judge` arguments from 1. If two sessions disagree, the error names both positions and the fields that differ. Check them against the intended `--reference`, `--attempt` and `--property` before collecting. The first judge can be the one using an older draft.
 
 To replace missing handoffs across the panel, use the same inbox and session order with `panel-handoff`. Choose an existing output directory.
