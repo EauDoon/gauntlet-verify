@@ -24,12 +24,15 @@ def comparison_text(text):
 
 
 def prepare(reference, attempt, property_name, out_parent):
+    return prepare_bytes(reference.read_bytes(), attempt.read_bytes(), property_name, out_parent)
+
+
+def prepare_bytes(reference, attempt, property_name, out_parent):
     if not property_name.strip():
         raise ValueError("name the single property to compare")
     texts = {}
     digests = {}
-    for role, source in (("reference", reference), ("attempt", attempt)):
-        raw = source.read_bytes()
+    for role, raw in (("reference", reference), ("attempt", attempt)):
         text = raw.decode("utf-8")
         if not text.removeprefix("\ufeff").strip():
             raise ValueError(f"the {role} is blank")

@@ -890,6 +890,31 @@ class JudgePacketTest(unittest.TestCase):
         self.returns(*args, code=1)
         self.assertEqual(set(self.output.iterdir()), before)
 
+    def test_revision_uses_the_original_bar_and_a_fresh_session(self):
+        reference = self.reference.read_bytes()
+        original = self.attempt.read_bytes()
+        pair = Path(self.run_helper("First step").stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        issued = self.returns("session-id", session).strip()
+        self.reference.write_bytes(b"Changed working copy")
+        args = ["revise", session, "--expect-session", issued, "--out-parent", self.output,
+                "--attempt", self.attempt]
+        for rejected in (reference, original, original.replace(b"\n", b"\r\n"), b" "):
+            self.attempt.write_bytes(rejected)
+            self.returns(*args, code=1)
+        self.attempt.write_bytes(b"Start here.")
+        self.returns(*args, "--property", "Tone", code=1)
+        self.returns(*args[:3], "old", *args[4:], code=1)
+        self.assertEqual(list(self.output.iterdir()), [pair])
+        fresh = Path(self.returns(*args).strip())
+        self.assertNotEqual(self.returns("session-id", fresh).strip(), issued)
+        self.assertEqual(self.returns("session-id", session).strip(), issued)
+        packets = [json.loads((fresh.parent / f"reader-{i}.json").read_bytes()) for i in (1, 2)]
+        self.assertEqual(packets[0]["A"], packets[1]["B"])
+        for packet in packets:
+            self.assertEqual(packet["property"], "First step")
+            self.assertEqual({packet["A"].encode(), packet["B"].encode()}, {reference, b"Start here."})
+
     def test_collect_editor_marked_returns_without_changing_packet_identity(self):
         pair = Path(self.run_helper().stdout.strip())
         session = Path(self.returns("start", pair).strip())
