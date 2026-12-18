@@ -110,6 +110,36 @@ class JudgePacketTest(unittest.TestCase):
                              expected)
             self.returns("panel", *args[:3], ids["judge-2"], *args[4:], code=1)
 
+            retained = self.work / "saved roster.json"
+            retained.write_text(json.dumps(dict(reversed(list(ids.items())))))
+            prepared = ["--panel-dir", panel, "--expect-roster", retained]
+            self.assertEqual(json.loads(self.returns("panel", *prepared, *replies, "--compact",
+                                                      "--expect-inbox", check["inboxId"])), report)
+            partial = replies[4:]
+            status = json.loads(self.returns("panel-check", *prepared, *partial))
+            self.assertFalse(status["complete"])
+            self.assertEqual(status["judges"][-1]["missing"], ["reader-1.json", "reader-2.json"])
+            self.returns("panel", *prepared, *partial, code=1)
+            resend = Path(self.returns("panel-handoff", *prepared, *partial, "--out-parent", self.work).strip())
+            self.assertEqual(list(resend.iterdir()), [resend / names[-1]])
+
+    def test_prepared_panel_refuses_stale_or_incomplete_rosters_before_resend(self):
+        panel = Path(self.run_helper("Clarity", "--judges", "3").stdout.strip())
+        roster = panel / "operator/sessions.json"
+        ids = json.loads(roster.read_bytes())
+        retained = self.work / "other.json"
+        retained.write_text(json.dumps(dict(ids, **{"judge-2": "earlier"})))
+        args = ["panel-handoff", "--out-parent", self.output, "--panel-dir", panel]
+        for extra in (["--expect-roster", retained], ["--expect-session", ids["judge-1"]],
+                      ["--judge", panel], ["--panel-dir", panel], ["--expect-roster", roster] * 2):
+            self.returns(*args, *extra, code=1)
+        roster.write_text(retained.read_text())
+        self.assertIn("expected session", self.returns(*args, code=1))
+        del ids["judge-3"]
+        roster.write_text(json.dumps(ids))
+        self.assertIn("folders", self.returns(*args, code=1))
+        self.assertEqual(list(self.output.iterdir()), [panel])
+
     def test_panel_setup_discards_partial_work_when_the_draft_changes(self):
         # Simulate an edit after the first session, before the other judges are ready.
         with patch.object(sys, "path", [str(self.installed), *sys.path]), patch.dict(sys.modules):

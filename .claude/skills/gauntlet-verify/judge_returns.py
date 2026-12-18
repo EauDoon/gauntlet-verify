@@ -237,6 +237,20 @@ def collect(folder, replies, **checks):
     return report(key, session, brief[0], reads)
 
 
+def prepared_panel(panel, retained):
+    operator = panel / "operator"
+    roster, _ = read_object(operator / "sessions.json")
+    names = [f"judge-{n}" for n in range(1, len(roster) + 1)]
+    require(len(roster) in (2, 3) and set(roster) == set(names)
+            and all(isinstance(value, str) and value for value in roster.values()), "invalid panel roster")
+    require({p.name for p in operator.glob("judge-*") if p.is_dir()} == set(names),
+            "panel folders differ from the roster")
+    if retained is not None:
+        expected, _ = read_object(retained)
+        require(roster == expected, "panel differs from the retained roster")
+    return [operator / name / "returns" for name in names], [roster[name] for name in names]
+
+
 def panel_sessions(folders, *, expected_sessions=None, **checks):
     require(2 <= len(folders) <= 3, "supply two or three judges")
     if expected_sessions is not None:
@@ -417,7 +431,7 @@ if __name__ == "__main__":
     group = commands.add_parser("panel", help="collect two or three judges for the same comparison")
     group.add_argument("--compact", action="count", default=0,
                        help="print one shared property and source hash pair, keeping all readings")
-    group.add_argument("--judge", action="append", required=True, nargs="+", type=Path, metavar="PATH",
+    group.add_argument("--judge", action="append", nargs="+", type=Path, metavar="PATH",
                        help="SESSION with --reply, or SESSION FIRST SECOND for grouped replies")
     group.add_argument("--reply", action="append", type=Path, metavar="FILE", help="one reply in any order, repeat for each file")
     pending = commands.add_parser("panel-check", help="route panel replies without showing picks")
@@ -430,11 +444,15 @@ if __name__ == "__main__":
     resend = commands.add_parser("panel-handoff", help="prepare reader folders only for missing panel replies")
     resend.add_argument("--out-parent", action="append", required=True, type=Path, help="existing output directory")
     for command in (pending, resend):
-        command.add_argument("--judge", action="append", required=True, type=Path, metavar="SESSION")
+        command.add_argument("--judge", action="append", type=Path, metavar="SESSION")
         command.add_argument("--reply", action="append", default=[], type=Path, metavar="FILE")
     for command in (viewer, answer, export, checker, reader):
         command.add_argument("--expect-session", action="append", metavar="ID", help="match the retained session ID")
     for command in (group, pending, resend):
+        command.add_argument("--panel-dir", action="append", type=Path, metavar="DIR",
+                             help="use all judges in a panel created with --judges instead of listing --judge")
+        command.add_argument("--expect-roster", action="append", type=Path, metavar="FILE",
+                             help="check --panel-dir against a separately retained sessions.json")
         command.add_argument("--expect-inbox", action="append", metavar="ID",
                              help="match the panel and readings saved by panel-check --pin-inbox (use --reply)")
         command.add_argument("--expect-session", action="append", metavar="ID",
@@ -462,6 +480,16 @@ if __name__ == "__main__":
         else:
             checks = {}
             if args.command in ("panel", "panel-check", "panel-handoff"):
+                if args.panel_dir:
+                    require(len(args.panel_dir) == 1 and not args.judge and not args.expect_session,
+                            "supply one --panel-dir without --judge or --expect-session")
+                    retained = args.expect_roster or [None]
+                    require(len(retained) == 1, "supply --expect-roster only once")
+                    folders, args.expect_session = prepared_panel(args.panel_dir[0], retained[0])
+                    args.judge = [[folder] for folder in folders] if args.command == "panel" else folders
+                else:
+                    require(not args.expect_roster, "use --expect-roster with --panel-dir")
+                    require(args.judge, "supply --panel-dir or --judge")
                 checks["expected_sessions"] = args.expect_session
             elif expected is not None:
                 checks["expected_session"] = expected
