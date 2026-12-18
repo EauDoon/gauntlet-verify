@@ -235,7 +235,17 @@ For three judges, add `RETURNS_3="$PANEL/operator/judge-3/returns"` and supply a
 
 #### Collect a panel
 
-Use the panel's session paths or a separate packet pair and return session prepared individually for each judge. Keep calibration replies separate from the current round.
+For a panel prepared above, use the whole panel directory so an omitted judge cannot make a partial inbox look complete. Check against the copy of `sessions.json` you saved separately when issuing forms.
+
+```sh
+python3 judge_returns.py panel-check --panel-dir "$PANEL" --expect-roster saved-sessions.json \
+  --reply second-b.json --reply first-a.json --reply second-a.json \
+  --reference reference.md --attempt draft.md --property "$PROPERTY"
+```
+
+Use the same two options with `panel-handoff` or `panel` in place of every `--judge` and `--expect-session` below. Supply replies with `--reply`. The command checks every judge against the panel’s own roster in judge number order, even after you move the panel. Without `--expect-roster` it cannot distinguish a complete replacement panel from the one you issued.
+
+For separately prepared sessions, list them manually. Include every judge. Keep calibration replies separate from the current round.
 
 To check the intended sessions on `panel-check` or either form of `panel`, supply one `--expect-session` per `--judge` in judge order. For two judges, add `--expect-session "$ID_1" --expect-session "$ID_2"`. Reorder the IDs when you reorder judges. Reply file order has no effect on this check. Omit all IDs for a review using only the saved folders.
 
