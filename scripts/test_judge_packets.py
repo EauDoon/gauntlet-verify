@@ -1152,3 +1152,26 @@ class JudgePacketTest(unittest.TestCase):
             self.returns("panel", *inbox, "--compact", "--expect-inbox", "outdated", code=1)
             self.returns("panel", *inbox[:-2], "--compact", code=1)
             self.returns("panel", *inbox, "--compact", "--compact", code=1)
+
+    def test_round_trajectory_keeps_ties_and_stops_after_two_non_improvements(self):
+        path = self.work / "history.json"
+        rows = [{"snapshot": name, "critic": critic, "craft": craft}
+                for name, critic, craft in [("a", 5, None), ("b", 1, 1), ("c", 2, 0),
+                                            ("d", 3, 1), ("e", 0, 0)]]
+
+        def evaluate(data):
+            path.write_text(json.dumps(data))
+            return json.loads(self.returns("trajectory", path))
+
+        result = evaluate(rows)
+        self.assertEqual([row["delta"] for row in result["rounds"]], [None, -3, 0, 2, -4])
+        self.assertEqual(result["bestSnapshots"], ["b", "c"])
+        self.assertEqual(result["stalledAt"], 4)
+        self.assertIsNone(evaluate(rows[:3])["stalledAt"])
+        reset = evaluate([rows[1], rows[2], rows[4], rows[3]])
+        self.assertIsNone(reset["stalledAt"])
+        self.assertEqual(reset["bestSnapshots"], ["e"])
+        for invalid in ([], [rows[0], rows[0]], [dict(rows[0], critic=True)],
+                        [dict(rows[0], craft=-1)], [{"snapshot": "a", "critic": 0}]):
+            path.write_text(json.dumps(invalid))
+            self.returns("trajectory", path, code=1)
