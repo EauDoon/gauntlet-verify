@@ -342,6 +342,31 @@ Each claim gets one label. A tier A source is a primary record, such as a filing
 - **reported** (a single tier B)
 - **unverified** (everything else, including figures whose sources disagree)
 
+### Trace the claims to recheck
+
+When a figure changes, a later conclusion may need a fresh review even if its wording stayed the same. In `claims.json`, give each claim an ID. List the IDs it relies on, including an empty list for a claim with no dependencies.
+
+```json
+{
+  "units": [],
+  "price": [],
+  "cost": [],
+  "revenue": ["units", "price"],
+  "margin": ["revenue", "cost"],
+  "headline": ["margin", "revenue"]
+}
+```
+
+From the [source skill directory](.claude/skills/gauntlet-verify/), run the standalone Python helper.
+
+```sh
+python3 recheck_claims.py claims.json --changed units
+```
+
+Here the `recheck` list contains `units`, `revenue`, `margin` and `headline`. Add `--changed cost` if the cost changed too. A `via` value of `null` marks a change you supplied. For other claims, follow `via` back to a changed input to see one reason for the recheck. Shared conclusions and circular references appear once each.
+
+An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.
+
 ## Offline review atlas
 
 [Download the atlas](docs/review-atlas.html) using GitHub’s **Download raw file** control, then open it in a browser. It works offline. Choose a stage to see who reviews what, or download a brief for your own project.
