@@ -365,6 +365,8 @@ python3 recheck_claims.py claims.json --changed units
 
 Here the `recheck` list contains `units`, `revenue`, `margin` and `headline`. Add `--changed cost` if the cost changed too. A `via` value of `null` marks a change you supplied. For other claims, follow `via` back to a changed input to see one reason for the recheck. Shared conclusions and circular references appear once each.
 
+To assign work in dependency order, add `--stages`. With both `--changed units` and `--changed cost`, the first stage contains `units` and `cost`. Then check `revenue`, then `margin`, then `headline`. Claims within one stage can be checked together. Each stage waits for every affected input, even when the conclusion itself was marked changed. A circular dependency among affected claims stops scheduling and lists the blocked claims. Omit `--stages` for the original impact list and reasons.
+
 An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.
 
 ## Offline review atlas

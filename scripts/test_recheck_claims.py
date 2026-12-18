@@ -17,17 +17,32 @@ class RecheckTest(unittest.TestCase):
         skill = Path(__file__).resolve().parents[1] / ".claude/skills/gauntlet-verify"
         self.script = shutil.copy(skill / "recheck_claims.py", self.root)
 
-    def run_plan(self, data, *changes, code=0):
+    def run_plan(self, data, *changes, code=0, stages=False):
         path = self.root / "claims.json"
         path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
         args = [arg for name in changes for arg in ("--changed", name)]
+        if stages:
+            args.append("--stages")
         result = subprocess.run([sys.executable, self.script, path, *args], cwd=self.root,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, code, result.stderr)
         if code:
             self.assertEqual(result.stdout, "")
             return result.stderr
-        return json.loads(result.stdout)["recheck"]
+        return json.loads(result.stdout)["stages" if stages else "recheck"]
+
+    def test_stages_wait_for_every_affected_input_even_for_another_changed_claim(self):
+        claims = {"units": [], "price": [], "headline": ["units", "margin"],
+                  "sales": ["units", "price"], "counts": ["units"], "margin": ["sales"],
+                  "other": ["other"]}
+        expected = [["units"], ["sales", "counts"], ["margin"], ["headline"]]
+        self.assertEqual(self.run_plan(claims, "units", stages=True), expected)
+        self.assertEqual(self.run_plan(claims, "headline", "units", stages=True), expected)
+        claims["sales"].append("margin")
+        error = self.run_plan(claims, "units", stages=True, code=1)
+        self.assertIn("circular", error)
+        self.assertIn("headline", error)
+        self.assertNotIn("counts", error)
 
     def test_shared_conclusions_have_one_reason_and_unaffected_inputs_stay_out(self):
         claims = {"units": [], "price": [], "cost": [], "region": [], "revenue": ["units", "price"],
