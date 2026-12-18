@@ -213,6 +213,15 @@ RESTORED=$(python3 judge_returns.py recover-sources "$RETURNS" \
 
 Check for success before using the new folder. It contains `reference.txt` and `attempt.txt` with the original UTF-8 bytes, including any marker and line endings. You can pass those paths to `collect` to revisit the earlier comparison. Current working files stay untouched. The operator needs both original packets, the key and the saved session. Keep the folder private because the filenames reveal the source roles.
 
+For a new round with a revised draft, keep both Python helpers together. Reuse the reference bytes and comparison property from the pinned session.
+
+```sh
+NEXT=$(python3 judge_returns.py revise "$RETURNS" --expect-session "$SESSION_ID" \
+  --attempt revised.md --out-parent .)
+```
+
+Check for success and use `session-id` and `handoff` with `"$NEXT"` for fresh readers. The old session stays available. The new packets compare only the original reference and revised draft. A draft identical to either earlier text, apart from a UTF-8 marker or line endings, stops setup. Use `judge_packets.py` for a different reference, property or multi-judge panel.
+
 The two completed files can arrive in either order. The report maps each pick back to the original text and preserves both observations. Read `orderCheck` alongside those observations.
 
 - `same-position` names the position picked twice. Two A picks select different texts because the order reverses.
