@@ -1040,6 +1040,29 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(self.returns("panel", *judges, *inbox(files[::-1]), *full),
                          self.returns("panel", *judges, *inbox(files)))
 
+    def test_extend_a_checked_panel_with_new_readings_without_unblinding(self):
+        panel = Path(self.run_helper("Clarity", "--judges", "2").stdout.strip())
+        args = ["panel-check", "--panel-dir", panel]
+        files = sorted((panel / "readers").glob("*/*/reply-*.json"))
+        for path in files:
+            form = json.loads(path.read_bytes())
+            path.write_text(json.dumps(dict(form, pick="A", observations="Private note")))
+        earlier = ["--reply", files[2], "--reply", files[0]]
+        additions = ["--add-reply", files[1], "--add-reply", files[3]]
+        pin = json.loads(self.returns(*args, *earlier, "--pin-inbox"))["inboxId"]
+        extend = [*args, *earlier, "--expect-inbox", pin]
+        raw = self.returns(*extend, *additions)
+        self.assertNotIn("Private note", raw)
+        result = json.loads(raw)
+        self.assertTrue(result["complete"])
+        self.assertEqual([j["replyNumbers"] for j in result["judges"]], [[2, 3], [1, 4]])
+        all_files = [arg for path in files for arg in ("--reply", path)]
+        self.returns("panel", *args[1:], *all_files, "--expect-inbox", result["inboxId"])
+        self.returns(*args, *earlier, *additions, code=1)
+        self.returns(*extend, "--add-reply", files[0], code=1)
+        files[0].write_text(json.dumps(dict(json.loads(files[0].read_bytes()), pick="B")))
+        self.returns(*extend, *additions, code=1)
+
     def test_single_inbox_pin_prevents_a_changed_pick_between_check_and_collection(self):
         session = Path(self.returns("start", self.run_helper().stdout.strip()).strip())
         first, second = [session / f"reply-{i}.json" for i in (1, 2)]

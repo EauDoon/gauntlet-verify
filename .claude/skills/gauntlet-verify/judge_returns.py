@@ -362,8 +362,19 @@ def route_panel(folders, replies, *, expected_inbox=None, all_errors=False, **ch
     return judges
 
 
-def panel_check(folders, replies, *, show_routing=False, pin_inbox=False, **checks):
-    routed = route_panel(folders, replies, **checks)
+def panel_check(folders, replies, *, show_routing=False, pin_inbox=False, additions=(), **checks):
+    if additions:
+        expected = checks.pop("expected_inbox", None)
+        require(expected, "use --add-reply with --expect-inbox")
+        routed = route_panel(folders, [*replies, *additions], **checks)
+        # Project the retained subset from the same validated readings. Never reopen a reply.
+        prior = [(j.session, j.pins, {name: reading for (name, reading), number in
+                                     zip(j.reads.items(), j.reply_numbers) if number <= len(replies)})
+                 for j in routed]
+        require(inbox_id(prior) == expected, "earlier replies differ from the checked inbox")
+        pin_inbox = True
+    else:
+        routed = route_panel(folders, replies, **checks)
     judges = []
     for judge in routed:
         row = {**progress(judge.reads), "replyNumbers": judge.reply_numbers}
@@ -483,6 +494,8 @@ if __name__ == "__main__":
         command.add_argument("--pin-inbox", action="count", default=0, help="include an ID for the checked readings")
     for command in (checker, reader, export):
         command.add_argument("--expect-inbox", action="append", metavar="ID", help="match replies saved by check --pin-inbox")
+    pending.add_argument("--add-reply", action="append", type=Path, default=[], metavar="FILE",
+                         help="extend the inbox in --expect-inbox with new readings after the --reply files")
     pending.add_argument("--all-errors", action="count", default=0,
                          help="check every supplied reply and list all conflicting files and invalid readings")
     pending.add_argument("--show-routing", action="count", default=0,
@@ -566,7 +579,7 @@ if __name__ == "__main__":
                 require(args.show_routing <= 1, "supply --show-routing only once")
                 require(args.all_errors <= 1, "supply --all-errors only once")
                 result = panel_check(args.judge, args.reply, show_routing=args.show_routing,
-                                     all_errors=bool(args.all_errors), **checks)
+                                     all_errors=bool(args.all_errors), additions=args.add_reply, **checks)
                 print(json.dumps(result, indent=2))
             elif args.command == "panel":
                 require(args.compact <= 1, "supply --compact only once")
