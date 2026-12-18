@@ -139,7 +139,7 @@ def read_session(folder, *, expected_session=None, **checks):
     return key, pins, brief, session["session"]
 
 
-def recover_sources(folder, parent, *, expected_session, expected_property=None):
+def reviewed_texts(folder, *, expected_session, expected_property=None):
     key, pins, _, _ = read_session(folder, expected_session=expected_session,
                                    expected_property=expected_property)
     # Both orders were verified. Read one again and require the exact bytes just checked.
@@ -148,10 +148,30 @@ def recover_sources(folder, parent, *, expected_session, expected_property=None)
     require(packet_hash == pins["packetSha256"][name], "packet changed during recovery")
     attempt = key["attemptPosition"][name]
     reference = "B" if attempt == "A" else "A"
+    return packet[reference].encode(), packet[attempt].encode(), packet["property"]
+
+
+def revise(folder, parent, attempt, **checks):
+    from judge_packets import comparison_text, prepare_bytes
+
+    reference, earlier, prop = reviewed_texts(folder, **checks)
+    revised = attempt.read_bytes()
+    require(comparison_text(revised.decode()) != comparison_text(earlier.decode()),
+            "the revised draft matches the earlier attempt")
+    pair = prepare_bytes(reference, revised, prop, parent)
+    try:
+        return start(pair, expected_property=prop)
+    except BaseException:
+        shutil.rmtree(pair)
+        raise
+
+
+def recover_sources(folder, parent, **checks):
+    reference, attempt, _ = reviewed_texts(folder, **checks)
     out = Path(tempfile.mkdtemp(prefix="reviewed-texts-", dir=parent)).resolve()
     try:
-        for role, slot in (("reference", reference), ("attempt", attempt)):
-            (out / f"{role}.txt").write_bytes(packet[slot].encode("utf-8"))
+        for role, raw in (("reference", reference), ("attempt", attempt)):
+            (out / f"{role}.txt").write_bytes(raw)
     except BaseException:
         shutil.rmtree(out)
         raise
@@ -460,11 +480,14 @@ if __name__ == "__main__":
     identifier = commands.add_parser("session-id", help="check the selected session and print its ID for the readers")
     identifier.add_argument("session", type=Path)
     recover = commands.add_parser("recover-sources", help="restore the two original texts for the operator")
-    recover.add_argument("session", type=Path)
-    recover.add_argument("--expect-session", action="append", required=True, metavar="ID",
-                         help="match the session ID retained when issuing the forms")
-    recover.add_argument("--out-parent", action="append", required=True, type=Path)
-    recover.add_argument("--property", action="append", help="check the exact property before recovery")
+    revision = commands.add_parser("revise", help="start a fresh session with the earlier reference and property")
+    revision.add_argument("--attempt", action="append", type=Path, required=True, help="revised draft")
+    for command in (recover, revision):
+        command.add_argument("session", type=Path)
+        command.add_argument("--expect-session", action="append", required=True, metavar="ID",
+                             help="match the session ID retained when issuing the forms")
+        command.add_argument("--out-parent", action="append", required=True, type=Path)
+        command.add_argument("--property", action="append", help="check the exact earlier property")
     export = commands.add_parser("handoff", help="prepare separate reader folders for an existing session")
     export.add_argument("session", type=Path)
     export.add_argument("--received", action="append", default=[], type=Path, metavar="REPLY",
@@ -523,14 +546,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         expected = None
-        if args.command in ("view", "respond", "handoff", "check", "collect", "recover-sources") and args.expect_session:
+        if args.command in ("view", "respond", "handoff", "check", "collect", "recover-sources", "revise") and args.expect_session:
             require(len(args.expect_session) == 1, "supply --expect-session only once")
             expected = args.expect_session[0]
-        if args.command == "recover-sources":
+        if args.command in ("recover-sources", "revise"):
             require(len(args.out_parent) == 1, "supply --out-parent only once")
             require(not args.property or len(args.property) == 1, "supply --property only once")
-            print(recover_sources(args.session, args.out_parent[0], expected_session=expected,
-                                  expected_property=args.property[0] if args.property else None))
+            checks = dict(expected_session=expected, expected_property=args.property[0] if args.property else None)
+            if args.command == "revise":
+                require(len(args.attempt) == 1, "supply --attempt once")
+                print(revise(args.session, args.out_parent[0], args.attempt[0], **checks))
+            else:
+                print(recover_sources(args.session, args.out_parent[0], **checks))
         elif args.command == "view":
             print(view(args.packet, args.form, expected))
         elif args.command == "respond":
@@ -594,5 +621,5 @@ if __name__ == "__main__":
             else:
                 action = check if args.command == "check" else collect
                 print(json.dumps(action(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, ImportError) as error:
         parser.exit(1, f"judge returns: {error}\n")
