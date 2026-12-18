@@ -1,0 +1,54 @@
+"""Exercise the standalone recheck list from an installed copy."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class RecheckTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        skill = Path(__file__).resolve().parents[1] / ".claude/skills/gauntlet-verify"
+        self.script = shutil.copy(skill / "recheck_claims.py", self.root)
+
+    def run_plan(self, data, *changes, code=0):
+        path = self.root / "claims.json"
+        path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+        args = [arg for name in changes for arg in ("--changed", name)]
+        result = subprocess.run([sys.executable, self.script, path, *args], cwd=self.root,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stderr)
+        if code:
+            self.assertEqual(result.stdout, "")
+            return result.stderr
+        return json.loads(result.stdout)["recheck"]
+
+    def test_shared_conclusions_have_one_reason_and_unaffected_inputs_stay_out(self):
+        claims = {"units": [], "price": [], "cost": [], "region": [], "revenue": ["units", "price"],
+                  "margin": ["revenue", "cost"], "headline": ["margin", "revenue"],
+                  "summary": ["headline"], "regionalNote": ["region"]}
+        self.assertEqual(self.run_plan(claims, "units"), [
+            {"claim": "units", "via": None}, {"claim": "revenue", "via": "units"},
+            {"claim": "margin", "via": "revenue"}, {"claim": "headline", "via": "revenue"},
+            {"claim": "summary", "via": "headline"}])
+        rows = self.run_plan(claims, "cost", "units", "cost")
+        self.assertEqual([r["claim"] for r in rows], ["cost", "units", "margin", "revenue", "headline", "summary"])
+        self.assertEqual(rows[2]["via"], "cost")
+
+    def test_cycles_and_long_chains_do_not_repeat_or_drop_claims(self):
+        chain = {str(n): [str(n - 1)] for n in range(1, 1501)}
+        chain["0"] = ["1500"]
+        rows = self.run_plan(chain, "0")
+        self.assertEqual([r["claim"] for r in rows], [str(n) for n in range(1501)])
+
+    def test_incomplete_maps_do_not_print_partial_results(self):
+        for data in ({"a": [], "other": ["gone"]}, {"a": "other"}, {"a": [None]},
+                     '{"a": [], "a": ["b"]}', {"": [], "a": []}, []):
+            self.run_plan(data, "a", code=1)
+        self.assertIn("unknown changed claim", self.run_plan({"a": []}, "a", "missing", code=1))
