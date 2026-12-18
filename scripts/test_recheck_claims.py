@@ -67,3 +67,23 @@ class RecheckTest(unittest.TestCase):
                      '{"a": [], "a": ["b"]}', {"": [], "a": []}, []):
             self.run_plan(data, "a", code=1)
         self.assertIn("unknown changed claim", self.run_plan({"a": []}, "a", "missing", code=1))
+
+    def test_compare_dependencies_without_counting_reordering_as_an_edit(self):
+        old = self.root / "old.json"
+        new = self.root / "new.json"
+        args = [sys.executable, self.script, new, "--previous", old]
+        prior = {"a": [], "b": [], "total": ["a"], "chart": ["total"], "note": ["b", "a"], "retired": []}
+        revised = {**prior, "total": ["a", "b"], "note": ["a", "b"], "extra": []}
+        del revised["retired"]
+        old.write_text(json.dumps(prior))
+        new.write_text(json.dumps(revised))
+        self.assertEqual(json.loads(subprocess.check_output(args)), {
+            "removed": ["retired"], "recheck": [{"claim": "total", "via": None},
+            {"claim": "extra", "via": None}, {"claim": "chart", "via": "total"}]})
+        staged = json.loads(subprocess.check_output([*args, "--changed", "a", "--stages"]))
+        self.assertEqual(staged["stages"], [["a", "extra"], ["total", "note"], ["chart"]])
+        old.write_bytes(new.read_bytes())
+        self.assertEqual(json.loads(subprocess.check_output(args)), {"removed": [], "recheck": []})
+        old.write_text('{"total":["missing"]}')
+        failed = subprocess.run(args, capture_output=True)
+        self.assertEqual((failed.returncode, failed.stdout), (1, b""))
