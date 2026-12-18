@@ -377,6 +377,14 @@ Here the `recheck` list contains `units`, `revenue`, `margin` and `headline`. Ad
 
 To assign work in dependency order, add `--stages`. With both `--changed units` and `--changed cost`, the first stage contains `units` and `cost`. Then check `revenue`, then `margin`, then `headline`. Claims within one stage can be checked together. Each stage waits for every affected input, even when the conclusion itself was marked changed. A circular dependency among affected claims stops scheduling and lists the blocked claims. Omit `--stages` for the original impact list and reasons.
 
+When revising a draft, keep the previous map and compare it to the new one.
+
+```sh
+python3 recheck_claims.py claims.json --previous earlier.json
+```
+
+New claims and changes to a claim’s direct inputs start a recheck of that claim and its dependents. The separate `removed` list identifies retired IDs for manual review. Reordering inputs alone has no effect. Use stable claim IDs across drafts. Add `--changed ID` for wording, values or evidence labels that changed without a change in inputs. Both maps must be complete. Add `--stages` for the checking order.
+
 An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.
 
 ## Offline review atlas
