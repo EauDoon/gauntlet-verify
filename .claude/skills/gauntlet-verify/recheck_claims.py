@@ -15,7 +15,25 @@ def claim_map(pairs):
     return claims
 
 
-def plan(claims, changed):
+def schedule(claims, dependents, affected):
+    remaining = {name: sum(dep in affected for dep in claims[name]) for name in affected}
+    ready = [name for name, count in remaining.items() if count == 0]
+    stages = []
+    while ready:
+        stages.append(ready)
+        ready = []
+        for source in stages[-1]:
+            for name in dependents[source]:
+                remaining[name] -= 1
+                if not remaining[name]:
+                    ready.append(name)
+    blocked = [name for name, count in remaining.items() if count]
+    if blocked:
+        raise ValueError("circular dependencies block scheduling: " + ", ".join(blocked))
+    return stages
+
+
+def plan(claims, changed, *, stages=False):
     if not isinstance(claims, dict) or not claims:
         raise ValueError("supply a JSON object mapping claim IDs to lists of dependencies")
     dependents = {name: [] for name in claims}
@@ -40,6 +58,8 @@ def plan(claims, changed):
             if name not in via:
                 via[name] = source
                 pending.append(name)
+    if stages:
+        return {"stages": schedule(claims, dependents, via)}
     return {"recheck": [{"claim": name, "via": source} for name, source in via.items()]}
 
 
@@ -48,9 +68,11 @@ if __name__ == "__main__":
     parser.add_argument("claims", type=Path, help="JSON object mapping each claim ID to the IDs it uses")
     parser.add_argument("--changed", action="append", required=True, metavar="ID",
                         help="corrected or relabeled claim, repeat for every change")
+    parser.add_argument("--stages", action="store_true",
+                        help="group independent rechecks, putting affected inputs before their conclusions")
     args = parser.parse_args()
     try:
         data = json.loads(args.claims.read_text(encoding="utf-8-sig"), object_pairs_hook=claim_map)
-        print(json.dumps(plan(data, args.changed), indent=2))
+        print(json.dumps(plan(data, args.changed, stages=args.stages), indent=2))
     except (OSError, ValueError) as error:
         parser.exit(1, f"recheck claims: {error}\n")
