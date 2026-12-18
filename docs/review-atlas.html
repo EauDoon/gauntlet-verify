@@ -29,7 +29,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem}[hidden]{displa
 <p class="inset help" id="navhelp">Arrows point from the selected stage to its next steps. Tap a stage or press Enter on it. Drag horizontally or use the buttons to rotate.</p></section>
 <aside class="panel" aria-live="polite"><span class="pin" id="lane"></span><h2 id="title"></h2><p id="description"></p><p><a id="source">Read the protocol ↗</a></p><p class="kicker" id="handoff">Hands off to</p><div class="links" id="neighbors"></div></aside>
 </div>
-<section class="inset space"><p class="kicker">Round preparation</p><h2>Plan the seats</h2><p class="sub">Choose a mode and formation to see who reviews the work. Download a blank brief to fill before a round starts.</p>
+<section class="inset space"><p class="kicker">Round preparation</p><h2>Plan the seats</h2><p class="sub">The planner follows the path or stage you select above. You can change the mode here before downloading your brief.</p>
 <div class="plan"><label>Mode <select id="planmode"><option value="reference">Reference</option><option value="verification">Verification</option></select></label>
 <label>Formation <select id="formation"><option>Light</option><option>Medium</option><option>Full</option></select></label></div><output id="seats" aria-live="polite"></output><div class="plan-actions"><button id="brief">Download run brief (.md)</button> <a href="https://github.com/EauDoon/gauntlet-verify/blob/main/README.md#three-formations">Formation rules</a></div></section>
 </div>
@@ -173,6 +173,10 @@ function paint() {
 function select(id,focus=false) {
   active=id;
   const node=byId.get(id);
+  const path=node.mode==='shared' ? $('mode').value : node.mode;
+  // Shared stages in the combined view leave the coordinator's choice intact.
+  if(path!=='all') $('planmode').value=path;
+  showSeats();
   const picker=$('stage');
   picker.replaceChildren(...nodes.filter(visible).map(n=>new Option(n.title,n.id)));
   picker.value=id;
@@ -228,7 +232,7 @@ $('brief').onclick=()=>{
 };
 $('payload').textContent=JSON.stringify({data:{protocol:{stages:nodes.map(({point,...node})=>node)}}},null,2);
 $('interactive').hidden=false;$('schema').hidden=false;
-showSeats();select(active);
+select(active);
 window.addEventListener('resize',paint);
 </script>
 </body></html>
