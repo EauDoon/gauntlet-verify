@@ -344,6 +344,23 @@ flowchart LR
     J -->|stall or ceiling| P(["Park the<br/>best snapshot"])
 ```
 
+### Track open findings across rounds
+
+Keep a private JSON array in round order. Give each saved draft a distinct ID. Enter the number of open critic findings and open craft tells after reviewing the evidence. Exclude identity tells. Use `null` for craft only when no judge ran.
+
+```json
+[
+  {"snapshot":"one",   "critic":5, "craft":null},
+  {"snapshot":"two",   "critic":1, "craft":1},
+  {"snapshot":"three", "critic":2, "craft":0},
+  {"snapshot":"four",  "critic":3, "craft":1}
+]
+```
+
+Run `python3 judge_returns.py trajectory rounds.json`. Each delta is the change in the combined count from the previous round. Here the totals are 5, 2, 2 and 4. The first two consecutive rounds without a drop end at round 4, so `stalledAt` is 4. Snapshots two and three tie for fewest issues. Both appear in `bestSnapshots` for a parked review. Any rows after the first stall stay visible but are excluded from that choice.
+
+The helper cannot infer craft tells or a Done verdict from picks. On Done use the judged snapshot. Keep the original ceiling and other stopping rules in force.
+
 ## Verification mode
 
 After the draft's own checks, independent reviewers look for contrary evidence, trace claims to the original source, redo calculations, and check live figures and dates. They recheck corrections and the conclusions that depend on them. If isolation is unavailable, the result says that only a self-check ran.

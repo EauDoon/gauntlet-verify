@@ -444,6 +444,38 @@ def panel(groups, *, replies=None, **checks):
     return {"judges": judges}
 
 
+def trajectory(path):
+    history = json.loads(path.read_text(encoding="utf-8-sig"))
+    require(isinstance(history, list) and history, "supply a nonempty list of rounds")
+    seen = set()
+    rounds = []
+    previous = None
+    stalled = None
+    for number, row in enumerate(history, 1):
+        require(isinstance(row, dict) and set(row) == {"snapshot", "critic", "craft"},
+                f"round {number}: supply snapshot, critic and craft")
+        name = row["snapshot"]
+        require(isinstance(name, str) and name.strip() and name not in seen,
+                f"round {number}: supply a distinct snapshot ID")
+        seen.add(name)
+        for field in ("critic", "craft"):
+            value = row[field]
+            if field == "craft" and value is None:
+                continue  # No judge ran in this round.
+            require(type(value) is int and value >= 0, f"round {number}: invalid {field} count")
+        total = row["critic"] + (row["craft"] or 0)
+        delta = None if previous is None else total - previous
+        if stalled is None and number >= 3 and delta >= 0 and rounds[-1]["delta"] >= 0:
+            stalled = number
+        rounds.append({**row, "total": total, "delta": delta})
+        previous = total
+    # Later entries remain visible but cannot replace the best snapshot at the first stall.
+    eligible = rounds[:stalled]
+    best = min(row["total"] for row in eligible)
+    return {"rounds": rounds, "stalledAt": stalled,
+            "bestSnapshots": [row["snapshot"] for row in eligible if row["total"] == best]}
+
+
 def compact_panel(result):
     # panel_sessions verified that these fields match for every judge.
     judges = result["judges"]
@@ -475,6 +507,8 @@ def report(key, session, prop, reads):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    trend = commands.add_parser("trajectory", help="track open findings and identify a two-round stall")
+    trend.add_argument("history", type=Path, help="JSON array of snapshot, critic and craft counts")
     starter = commands.add_parser("start", help="create two response forms inside an existing pair")
     starter.add_argument("pair", type=Path)
     identifier = commands.add_parser("session-id", help="check the selected session and print its ID for the readers")
@@ -558,6 +592,8 @@ if __name__ == "__main__":
                 print(revise(args.session, args.out_parent[0], args.attempt[0], **checks))
             else:
                 print(recover_sources(args.session, args.out_parent[0], **checks))
+        elif args.command == "trajectory":
+            print(json.dumps(trajectory(args.history), indent=2))
         elif args.command == "view":
             print(view(args.packet, args.form, expected))
         elif args.command == "respond":
