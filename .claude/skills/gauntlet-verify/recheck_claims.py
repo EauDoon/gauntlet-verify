@@ -119,26 +119,33 @@ def index_claims(claims):
     return dependents
 
 
-def explain_target(claims, affected, target):
-    """One shortest path to the target from each contributing correction."""
+def explain_target(claims, affected, target, cycle_for):
+    """Find a shortest path from each correction and each blocking cycle."""
     if target not in affected:
-        return []
+        return [], []
     # Walk toward the inputs once, including past claims that changed themselves.
     toward = {target: None}
     pending = deque([target])
     paths = []
+    blockers = {}
     while pending:
         name = pending.popleft()
-        if affected[name] is None:
+        cycle = cycle_for.get(name)
+        # Breadth-first traversal visits the nearest member of each cycle first.
+        first_in_cycle = cycle is not None and cycle not in blockers
+        if affected[name] is None or first_in_cycle:
             path = [name]
             while toward[path[-1]] is not None:
                 path.append(toward[path[-1]])
-            paths.append(path)
+            if affected[name] is None:
+                paths.append(path)
+            if first_in_cycle:
+                blockers[cycle] = path
         for source in claims[name]:
             if source in affected and source not in toward:
                 toward[source] = name
                 pending.append(source)
-    return paths
+    return paths, [blockers[index] for index in sorted(blockers)]
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
@@ -187,8 +194,6 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
                     pending.append(source)
         result["deferred"] = [name for name in via if name not in needed]
         via = {name: source for name, source in via.items() if name in needed}
-        if explain:
-            result["paths"] = {name: explain_target(claims, via, name) for name in result["targets"]}
     if stages or diagnostic:
         ready, blocked = schedule(claims, dependents, via, workers)
         if critical_first:
@@ -202,6 +207,16 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
             result["stages"] = ready
     else:
         result["recheck"] = [{"claim": name, "via": source} for name, source in via.items()]
+    if explain:
+        cycle_for = {name: index for index, group in enumerate(result.get("cycles", [])) for name in group}
+        result["paths"] = {}
+        if diagnostic:
+            result["blockedBy"] = {}
+        for target in result["targets"]:
+            paths, blockers = explain_target(claims, via, target, cycle_for)
+            result["paths"][target] = paths
+            if diagnostic:
+                result["blockedBy"][target] = blockers
     return result
 
 
@@ -223,7 +238,7 @@ if __name__ == "__main__":
     parser.add_argument("--critical-first", action="store_true",
                         help="try longer chains first with --workers, keeping the shorter schedule")
     parser.add_argument("--explain", action="store_true",
-                        help="trace one shortest path from each relevant change to each --target")
+                        help="trace each change to each --target, plus blocking cycles with --diagnose")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stages", action="store_true",
                       help="group independent rechecks, putting affected inputs before their conclusions")
