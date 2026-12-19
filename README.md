@@ -440,6 +440,14 @@ If scheduling stops, run `python3 recheck_claims.py claims.json --changed units 
 
 Diagnosis prints a report and exits 2 when work remains blocked. Review the circular inputs against the original evidence, then rerun with `--stages` for a complete schedule. With no affected cycle, diagnosis exits 0. Both modes accept `--previous`.
 
+When only two verifiers are available, add `--workers 2` to `--stages` or `--diagnose`.
+
+```sh
+python3 recheck_claims.py claims.json --changed units --changed price --changed cost --stages --workers 2
+```
+
+The first stage checks units and price. Cost waits for a free verifier and can run alongside revenue in the second stage. Margin waits for both, then headline follows. The helper puts waiting claims ahead of newly available work. Each claim takes one slot for one stage. Omit the limit to see all parallel work.
+
 When revising a draft, keep the previous map and compare it to the new one.
 
 ```sh
