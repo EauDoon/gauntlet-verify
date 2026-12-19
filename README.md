@@ -260,6 +260,15 @@ RETURNS_2="$PANEL/operator/judge-2/returns"
 
 For three judges, add `RETURNS_3="$PANEL/operator/judge-3/returns"` and supply all three sessions. Running setup again creates a fresh panel with new IDs. To resend a lost folder for the current round, use `panel-handoff` with the original sessions.
 
+If the working files are lost, recover both texts from the panel and the separate roster saved when you issued it.
+
+```sh
+RECOVERED=$(python3 judge_returns.py panel-recover --panel-dir "$PANEL" \
+  --expect-roster saved-sessions.json --property "$PROPERTY" --out-parent .)
+```
+
+The helper checks every judge against the roster and the shared comparison before creating a new private directory. It restores the original bytes in `reference.txt` and `attempt.txt`, including line endings. Omit `--property` if you only need the judges to agree on the wording. A stale roster or inconsistent packet stops recovery before either file is written.
+
 For a revised draft, use the saved panel and the separate roster from the earlier round. This works even when the original working files are gone.
 
 ```sh
