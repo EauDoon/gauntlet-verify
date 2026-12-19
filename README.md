@@ -372,6 +372,19 @@ Run `python3 judge_returns.py trajectory rounds.json`. Each delta is the change 
 
 The helper cannot infer craft tells or a Done verdict from picks. On Done use the judged snapshot. Keep the original ceiling and other stopping rules in force.
 
+#### Check the budget before another round
+
+Supply the ceiling you wrote down before review. For a round limit, use the same history as above. For a token limit, add a positive integer `tokens` to every row with that round's measured cost. Give the original estimate for the first round as `--first-cost`.
+
+```sh
+python3 judge_returns.py trajectory rounds.json --max-rounds 3
+python3 judge_returns.py trajectory costs.json --max-tokens 10000 --first-cost 3000
+```
+
+With either ceiling you can start with an empty array. The helper checks the initial estimate, then uses the last measured cost to forecast the next round. After rounds costing 3,000 and 4,000 tokens, the next 4,000 would take the total to 11,000. The second command reports `stopReason` of `ceiling` with two eligible rounds. An estimate exactly at the limit fits.
+
+`ceiling.spent` counts the eligible rounds or their actual token costs. A round that fit the forecast can still cost more than expected. Its actual cost counts in full. `ceiling.nextCost` is the estimate at the stopping point. An earlier stall takes precedence. A null stop reason means neither check stopped the review. The full history and its first stall stay visible, but only eligible rounds contribute to `bestSnapshots`. The command never starts a round.
+
 ## Verification mode
 
 After the draft's own checks, independent reviewers look for contrary evidence, trace claims to the original source, redo calculations, and check live figures and dates. They recheck corrections and the conclusions that depend on them. If isolation is unavailable, the result says that only a self-check ran.
