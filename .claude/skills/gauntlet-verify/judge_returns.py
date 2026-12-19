@@ -283,9 +283,18 @@ def validate_replies(folder, replies, *, label="reply", expected_inbox=None, **c
     return key, pins, brief, session_id, reads
 
 
-def check(folder, replies, *, pin_inbox=False, **checks):
+def check(folder, replies, *, pin_inbox=False, additions=(), **checks):
     require(1 <= len(replies) <= 2, "check one or two replies")
+    if additions:
+        require(len(replies) == len(additions) == 1, "supply one earlier reply and one --add-reply")
+        require(checks.get("expected_inbox"), "use --add-reply with --expect-inbox")
     _, pins, _, session, reads = validate_replies(folder, replies, **checks)
+    if additions:
+        # Keep the exact reading that matched the earlier pin, even if its file changes.
+        new = validate_group(pins, session, additions, label="--add-reply")
+        require(reads.keys().isdisjoint(new), "--add-reply refers to the same packet as the earlier reply")
+        reads.update(new)
+        pin_inbox = True
     result = progress(reads)
     if pin_inbox:
         result["inboxId"] = inbox_id([(session, pins, reads)])
@@ -608,6 +617,8 @@ if __name__ == "__main__":
     checker = commands.add_parser("check", help="validate one or both replies without showing picks")
     checker.add_argument("session", type=Path)
     checker.add_argument("replies", type=Path, nargs="+")
+    checker.add_argument("--add-reply", action="append", type=Path, default=[], metavar="FILE",
+                         help="check one new reading against the earlier reply and its --expect-inbox ID")
     reader = commands.add_parser("collect", help="interpret the two completed forms in either order")
     reader.add_argument("session", type=Path)
     reader.add_argument("replies", type=Path, nargs=2)
@@ -737,8 +748,9 @@ if __name__ == "__main__":
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
+            elif args.command == "check":
+                print(json.dumps(check(args.session, args.replies, additions=args.add_reply, **checks), indent=2))
             else:
-                action = check if args.command == "check" else collect
-                print(json.dumps(action(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
+                print(json.dumps(collect(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
     except (ValueError, OSError, ImportError) as error:
         parser.exit(1, f"judge returns: {error}\n")
