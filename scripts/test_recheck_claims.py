@@ -62,6 +62,38 @@ class RecheckTest(unittest.TestCase):
         rows = self.run_plan(chain, "0")
         self.assertEqual([r["claim"] for r in rows], [str(n) for n in range(1501)])
 
+    def test_diagnose_separates_circular_groups_from_their_dependents(self):
+        path = self.root / "map.json"
+        old = self.root / "old.json"
+        old.write_text('{"retired": [], "unused": ["unused"]}')
+        claims = {"input": [], "independent": ["input"], "unused": ["unused"],
+                  "a": ["input", "b"], "b": ["a"], "c": ["c", "a"],
+                  "tail": ["b", "independent"], "end": ["tail", "c"]}
+        path.write_text(json.dumps(claims))
+        args = [sys.executable, self.script, path, "--previous", old, "--diagnose"]
+        result = subprocess.run(args, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout), {
+            "removed": ["retired"], "runnableStages": [["input"], ["independent"]],
+            "cycles": [["a", "b"], ["c"]], "waiting": ["end", "tail"]})
+        claims["a"] = ["input"]
+        claims["c"] = ["a"]
+        path.write_text(json.dumps(claims))
+        report = json.loads(subprocess.check_output(args))
+        self.assertEqual(report["cycles"], [])
+        self.assertEqual(report["waiting"], [])
+        self.assertEqual(report["runnableStages"], self.run_plan(claims, "input", stages=True))
+
+    def test_diagnose_handles_a_deep_cycle(self):
+        path = self.root / "loop.json"
+        claims = {str(n): [str((n + 1) % 1500)] for n in range(1500)}
+        path.write_text(json.dumps(claims))
+        result = subprocess.run([sys.executable, self.script, path, "--changed", "0", "--diagnose"],
+                                capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout), {
+            "runnableStages": [], "cycles": [sorted(claims)], "waiting": []})
+
     def test_incomplete_maps_do_not_print_partial_results(self):
         for data in ({"a": [], "other": ["gone"]}, {"a": "other"}, {"a": [None]},
                      '{"a": [], "a": ["b"]}', {"": [], "a": []}, []):
