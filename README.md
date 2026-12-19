@@ -489,6 +489,14 @@ python3 recheck_claims.py claims.json --changed units --changed cost --target he
 
 Under `paths`, the headline has two contributing changes. One path runs from units through revenue to the headline. The other runs from cost through margin to the headline. Each target gets one shortest path per contributing change, including changes found with `--previous`. A changed target includes a path containing only itself. An unaffected target gets an empty list. Use `--stages` for the full work order or `--diagnose` to trace changes through a cycle.
 
+A short path from a changed input can miss a circular dependency on another branch. Combine `--explain` and `--diagnose` to see which cycles hold up each target.
+
+```sh
+python3 recheck_claims.py claims.json --changed units --target headline --target revenue --explain --diagnose
+```
+
+For example, if margin also depends on itself, the path from units through revenue to the headline still looks clear. Under `blockedBy`, the headline shows `[["margin", "headline"]]` and revenue shows `[]`. Each path starts at a member of a blocking group in `cycles` and follows one shortest route to the target. A target inside a cycle has a one-item path for that group. An empty list means no affected cycle blocks the target. Check `runnableStages` for any work it still needs.
+
 Check deferred claims before relying on them. Omit `--target` to plan the entire review again. With `--previous`, the removed list still covers the whole earlier map.
 
 An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.

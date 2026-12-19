@@ -190,6 +190,31 @@ class RecheckTest(unittest.TestCase):
         self.assertEqual(diagnostic["paths"]["headline"],
                          [["headline"], ["margin", "headline"], *report["paths"]["headline"]])
 
+    def test_trace_each_blocking_cycle_even_when_a_shorter_change_path_bypasses_it(self):
+        path = self.root / "claims.json"
+        claims = {"raw": [], "a": ["raw", "b"], "b": ["a"], "x": ["raw", "x"],
+                  "left": ["raw", "b"], "right": ["raw", "x"], "both": ["left", "right"],
+                  "free": ["raw"], "idle": []}
+        path.write_text(json.dumps(claims))
+        targets = ["left", "right", "both", "x", "free", "idle"]
+        args = [sys.executable, self.script, path, "--changed", "raw", "--explain",
+                *[arg for key in targets for arg in ("--target", key)]]
+        baseline = json.loads(subprocess.check_output(args))
+        self.assertNotIn("blockedBy", baseline)
+        result = subprocess.run([*args, "--diagnose"], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["paths"], baseline["paths"])
+        self.assertEqual(report["blockedBy"], {
+            "left": [["b", "left"]], "right": [["x", "right"]],
+            "both": [["b", "left", "both"], ["x", "right", "both"]],
+            "x": [["x"]], "free": [], "idle": []})
+        claims["a"] = ["raw"]
+        claims["x"] = ["raw"]
+        path.write_text(json.dumps(claims))
+        repaired = json.loads(subprocess.check_output([*args, "--diagnose"]))
+        self.assertEqual(repaired["blockedBy"], {name: [] for name in targets})
+
     def test_diagnose_handles_a_deep_cycle(self):
         path = self.root / "loop.json"
         claims = {str(n): [str((n + 1) % 1500)] for n in range(1500)}
