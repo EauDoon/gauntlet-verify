@@ -84,6 +84,35 @@ class RecheckTest(unittest.TestCase):
         self.assertEqual(report["waiting"], [])
         self.assertEqual(report["runnableStages"], self.run_plan(claims, "input", stages=True))
 
+    def test_targets_keep_all_affected_inputs_and_expose_deferred_work(self):
+        path = self.root / "claims.json"
+        old = self.root / "old.json"
+        claims = {"units": [], "cost": [], "price": [], "sales": ["units", "price"],
+                  "margin": ["sales", "cost"], "headline": ["sales", "margin"],
+                  "note": ["units", "tail"], "tail": ["note"]}
+        path.write_text(json.dumps(claims))
+        old.write_text(json.dumps({**claims, "retired": [], "margin": ["sales"]}))
+        args = [sys.executable, self.script, path, "--previous", old, "--changed", "units"]
+        focus = [*args, "--target", "headline", "--target", "headline"]
+        result = json.loads(subprocess.check_output([*focus, "--stages"]))
+        self.assertEqual(result, {"targets": ["headline"], "removed": ["retired"],
+                                  "stages": [["units"], ["sales"], ["margin"], ["headline"]],
+                                  "deferred": ["note", "tail"]})
+        rows = json.loads(subprocess.check_output(focus))["recheck"]
+        self.assertEqual({row["claim"] for row in rows}, {"units", "sales", "margin", "headline"})
+        extra = [*focus, "--target", "note"]
+        run = subprocess.run([*extra, "--diagnose"], capture_output=True)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(json.loads(run.stdout)["cycles"], [["note", "tail"]])
+        self.assertEqual(json.loads(run.stdout)["deferred"], [])
+        for invalid in ([*extra, "--stages"], [*args, "--target", "retired"]):
+            run = subprocess.run(invalid, capture_output=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertEqual(run.stdout, b"")
+        result = json.loads(subprocess.check_output([*args, "--target", "price"]))
+        self.assertEqual(result["recheck"], [])
+        self.assertEqual(len(result["deferred"]), 6)
+
     def test_diagnose_handles_a_deep_cycle(self):
         path = self.root / "loop.json"
         claims = {str(n): [str((n + 1) % 1500)] for n in range(1500)}
