@@ -123,6 +123,53 @@ class JudgePacketTest(unittest.TestCase):
             resend = Path(self.returns("panel-handoff", *prepared, *partial, "--out-parent", self.work).strip())
             self.assertEqual(list(resend.iterdir()), [resend / names[-1]])
 
+    def test_panel_revision_keeps_the_bar_and_size_with_fresh_readings(self):
+        reference = self.reference.read_bytes()
+        panels = [Path(self.run_helper("Clarity", "--judges", str(n)).stdout.strip()) for n in (2, 3)]
+        self.reference.unlink()
+        self.attempt.write_bytes(b"Follow the orange arrow.\r\n")
+        for panel in panels:
+            roster = self.work / "saved.json"
+            shutil.copy(panel / "operator/sessions.json", roster)
+            original = json.loads(roster.read_bytes())
+            new = Path(self.returns("panel-revise", "--panel-dir", panel, "--expect-roster", roster,
+                                    "--attempt", self.attempt, "--out-parent", self.output).strip())
+            ids = json.loads((new / "operator/sessions.json").read_bytes())
+            self.assertEqual(ids.keys(), original.keys())
+            self.assertTrue(set(ids.values()).isdisjoint(original.values()))
+            self.returns("panel-check", "--panel-dir", new, "--expect-roster", roster, code=1)
+            self.returns("panel-check", "--panel-dir", panel, "--expect-roster", roster)
+            for name, session in ids.items():
+                for i in (1, 2):
+                    folder = new / "readers" / name / f"reader-{i}"
+                    packet = json.loads((folder / f"reader-{i}.json").read_bytes())
+                    self.assertEqual(packet["property"], "Clarity")
+                    self.assertEqual({packet["A"].encode(), packet["B"].encode()},
+                                     {reference, self.attempt.read_bytes()})
+                    reply = json.loads((folder / f"reply-{i}.json").read_bytes())
+                    self.assertEqual((reply["session"], reply["pick"], reply["observations"]), (session, None, ""))
+
+    def test_panel_revision_checks_every_judge_before_creating_new_folders(self):
+        panel = Path(self.run_helper("Clarity", "--judges", "2").stdout.strip())
+        roster = self.work / "saved.json"
+        shutil.copy(panel / "operator/sessions.json", roster)
+        args = ["panel-revise", "--panel-dir", panel, "--expect-roster", roster,
+                "--out-parent", self.output, "--attempt", self.attempt]
+        self.attempt.write_bytes(b"\xef\xbb\xbfRead the blue line.\r\n")
+        self.returns(*args, code=1)
+        self.attempt.write_bytes(self.reference.read_bytes())
+        self.returns(*args, code=1)
+        self.attempt.write_bytes(b"Follow the orange arrow.")
+        self.returns(*args, "--property", "Tone", code=1)
+        self.returns(*args, "--attempt", self.attempt, code=1)
+        self.returns(*args, "--expect-roster", roster, code=1)
+        roster.write_text("{}")
+        self.assertIn("retained roster", self.returns(*args, code=1))
+        shutil.copy(panel / "operator/sessions.json", roster)
+        (panel / "operator/judge-2/reader-2.json").write_text("{}")
+        self.assertIn("--judge 2", self.returns(*args, code=1))
+        self.assertEqual(list(self.output.iterdir()), [panel])
+
     def test_prepared_panel_refuses_stale_or_incomplete_rosters_before_resend(self):
         panel = Path(self.run_helper("Clarity", "--judges", "3").stdout.strip())
         roster = panel / "operator/sessions.json"
