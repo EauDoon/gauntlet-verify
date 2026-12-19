@@ -457,6 +457,14 @@ python3 recheck_claims.py claims.json --changed units --changed price --changed 
 
 The first stage checks units and price. Cost waits for a free verifier and can run alongside revenue in the second stage. Margin waits for both, then headline follows. The helper puts waiting claims ahead of newly available work. Each claim takes one slot for one stage. Omit the limit to see all parallel work.
 
+If a long dependency chain is waiting behind independent tasks, try `--critical-first` with `--workers`.
+
+```sh
+python3 recheck_claims.py claims.json --changed units --changed cost --changed price --stages --workers 2 --critical-first
+```
+
+Here checking units and price first lets revenue start alongside cost. The review takes four stages instead of five. The helper tries the longest remaining chains first and keeps that order only when it saves at least one stage compared with the usual queue. It does not guarantee the shortest possible plan. With `--diagnose` it compares only runnable work and reports the same blocked claims.
+
 When revising a draft, keep the previous map and compare it to the new one.
 
 ```sh

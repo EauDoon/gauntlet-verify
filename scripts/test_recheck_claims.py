@@ -81,6 +81,31 @@ class RecheckTest(unittest.TestCase):
             result = subprocess.run([*focus, "--workers", limit], capture_output=True)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
 
+    def test_critical_first_saves_a_stage_only_when_the_long_chain_can_start_sooner(self):
+        path = self.root / "claims.json"
+        claims = {"caption": [], "date": [], "credit": [], "input": [], "summary": ["input"],
+                  "headline": ["summary"], "loop": ["input", "loop"], "waiting": ["loop"]}
+        path.write_text(json.dumps(claims))
+        args = [sys.executable, self.script, path, "--changed", "caption", "--changed", "date",
+                "--changed", "credit", "--changed", "input"]
+        targets = [arg for key in ("caption", "date", "credit", "headline") for arg in ("--target", key)]
+        focus = [*args, *targets, "--stages"]
+        two = [*focus, "--workers", "2"]
+        self.assertEqual(len(json.loads(subprocess.check_output(two))["stages"]), 4)
+        report = json.loads(subprocess.check_output([*two, "--critical-first"]))
+        self.assertEqual(report["stages"], [["input", "caption"], ["summary", "date"], ["credit", "headline"]])
+        self.assertEqual(report["deferred"], ["loop", "waiting"])
+        blocked = subprocess.run([*args, "--diagnose", "--workers", "2", "--critical-first"], capture_output=True)
+        self.assertEqual(blocked.returncode, 2)
+        self.assertEqual(json.loads(blocked.stdout), {"runnableStages": report["stages"],
+                                                     "cycles": [["loop"]], "waiting": ["waiting"]})
+        for size in ("1", "4"):
+            baseline = [*focus, "--workers", size]
+            self.assertEqual(subprocess.check_output([*baseline, "--critical-first"]), subprocess.check_output(baseline))
+        for invalid in (focus, [*args, "--stages", "--workers", "2"]):
+            refused = subprocess.run([*invalid, "--critical-first"], capture_output=True)
+            self.assertEqual((refused.returncode, refused.stdout), (1, b""))
+
     def test_cycles_and_long_chains_do_not_repeat_or_drop_claims(self):
         chain = {str(n): [str(n - 1)] for n in range(1, 1501)}
         chain["0"] = ["1500"]
