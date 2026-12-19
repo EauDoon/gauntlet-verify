@@ -89,7 +89,32 @@ def index_claims(claims):
     return dependents
 
 
-def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None):
+def explain_target(claims, affected, target):
+    """One shortest path to the target from each contributing correction."""
+    if target not in affected:
+        return []
+    # Walk toward the inputs once, including past claims that changed themselves.
+    toward = {target: None}
+    pending = deque([target])
+    paths = []
+    while pending:
+        name = pending.popleft()
+        if affected[name] is None:
+            path = [name]
+            while toward[path[-1]] is not None:
+                path.append(toward[path[-1]])
+            paths.append(path)
+        for source in claims[name]:
+            if source in affected and source not in toward:
+                toward[source] = name
+                pending.append(source)
+    return paths
+
+
+def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
+         explain=False):
+    if explain and not targets:
+        raise ValueError("supply at least one --target to explain")
     if workers is not None and (workers < 1 or not (stages or diagnostic)):
         raise ValueError("use a positive --workers count with --stages or --diagnose")
     dependents = index_claims(claims)
@@ -130,6 +155,8 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
                     pending.append(source)
         result["deferred"] = [name for name in via if name not in needed]
         via = {name: source for name, source in via.items() if name in needed}
+        if explain:
+            result["paths"] = {name: explain_target(claims, via, name) for name in result["targets"]}
     if stages or diagnostic:
         ready, blocked = schedule(claims, dependents, via, workers)
         if diagnostic:
@@ -159,6 +186,8 @@ if __name__ == "__main__":
                         help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
     parser.add_argument("--workers", action="append", type=int, metavar="N",
                         help="limit parallel checks in each stage to N available verifiers")
+    parser.add_argument("--explain", action="store_true",
+                        help="trace one shortest path from each relevant change to each --target")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stages", action="store_true",
                       help="group independent rechecks, putting affected inputs before their conclusions")
@@ -175,7 +204,7 @@ if __name__ == "__main__":
         prior = args.previous[0] if args.previous else None
         result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
                       diagnostic=args.diagnose, targets=args.target,
-                      workers=args.workers[0] if args.workers else None)
+                      workers=args.workers[0] if args.workers else None, explain=args.explain)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)
