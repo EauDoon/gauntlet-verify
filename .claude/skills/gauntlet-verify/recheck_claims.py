@@ -1,6 +1,7 @@
 """List changed claims and every conclusion that depends on them for re-verification."""
 
 import argparse
+import heapq
 import json
 from collections import deque
 from pathlib import Path
@@ -15,23 +16,52 @@ def claim_map(pairs):
     return claims
 
 
-def schedule(claims, dependents, affected, workers=None):
+def schedule(claims, dependents, affected, workers=None, *, priority=None):
     remaining = {name: sum(dep in affected for dep in claims[name]) for name in affected}
-    ready = deque(name for name, count in remaining.items() if count == 0)
+    ready = deque() if priority is None else []
+    order = 0
+
+    def enqueue(name):
+        nonlocal order
+        if priority is None:
+            ready.append(name)
+        else:
+            heapq.heappush(ready, (-priority[name], order, name))
+            order += 1
+
+    for name, count in remaining.items():
+        if count == 0:
+            enqueue(name)
     stages = []
     while ready:
         # Reserve the entire stage before unlocking work for the next one.
         size = len(ready) if workers is None else min(workers, len(ready))
-        stages.append([ready.popleft() for _ in range(size)])
+        if priority is None:
+            stages.append([ready.popleft() for _ in range(size)])
+        else:
+            stages.append([heapq.heappop(ready)[2] for _ in range(size)])
         for source in stages[-1]:
             for name in dependents[source]:
                 if name not in remaining:
                     continue  # This dependent is deferred outside the selected targets.
                 remaining[name] -= 1
                 if not remaining[name]:
-                    ready.append(name)
+                    enqueue(name)
     blocked = [name for name, count in remaining.items() if count]
     return stages, blocked
+
+
+def shorter_schedule(claims, dependents, affected, workers, stages):
+    # Work backwards through the FIFO plan, ignoring deferred and blocked work.
+    # A longest remaining chain gives a lower bound on the number of stages.
+    depth = {}
+    for stage in reversed(stages):
+        for name in stage:
+            depth[name] = 1 + max((depth.get(child, 0) for child in dependents[name]), default=0)
+    if len(stages) <= max(depth.values(), default=0) or len(stages) <= (len(depth) + workers - 1) // workers:
+        return stages
+    candidate, _ = schedule(claims, dependents, affected, workers, priority=depth)
+    return candidate if len(candidate) < len(stages) else stages
 
 
 def diagnose(claims, dependents, blocked):
@@ -112,7 +142,9 @@ def explain_target(claims, affected, target):
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
-         explain=False):
+         explain=False, critical_first=False):
+    if critical_first and workers is None:
+        raise ValueError("use --critical-first with --workers")
     if explain and not targets:
         raise ValueError("supply at least one --target to explain")
     if workers is not None and (workers < 1 or not (stages or diagnostic)):
@@ -159,6 +191,8 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
             result["paths"] = {name: explain_target(claims, via, name) for name in result["targets"]}
     if stages or diagnostic:
         ready, blocked = schedule(claims, dependents, via, workers)
+        if critical_first:
+            ready = shorter_schedule(claims, dependents, via, workers, ready)
         if diagnostic:
             result["runnableStages"] = ready
             result.update(diagnose(claims, dependents, blocked))
@@ -186,6 +220,8 @@ if __name__ == "__main__":
                         help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
     parser.add_argument("--workers", action="append", type=int, metavar="N",
                         help="limit parallel checks in each stage to N available verifiers")
+    parser.add_argument("--critical-first", action="store_true",
+                        help="try longer chains first with --workers, keeping the shorter schedule")
     parser.add_argument("--explain", action="store_true",
                         help="trace one shortest path from each relevant change to each --target")
     mode = parser.add_mutually_exclusive_group()
@@ -204,7 +240,8 @@ if __name__ == "__main__":
         prior = args.previous[0] if args.previous else None
         result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
                       diagnostic=args.diagnose, targets=args.target,
-                      workers=args.workers[0] if args.workers else None, explain=args.explain)
+                      workers=args.workers[0] if args.workers else None, explain=args.explain,
+                      critical_first=args.critical_first)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)
