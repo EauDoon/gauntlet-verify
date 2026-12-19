@@ -1135,6 +1135,26 @@ class JudgePacketTest(unittest.TestCase):
         files[0].write_text(json.dumps(dict(json.loads(files[0].read_bytes()), pick="B")))
         self.returns(*extend, *additions, code=1)
 
+    def test_extend_the_pinned_first_reading_when_the_other_reader_responds(self):
+        session = Path(self.returns("start", self.run_helper().stdout.strip()).strip())
+        earlier, later = [session / f"reply-{i}.json" for i in (2, 1)]
+        for path in (earlier, later):
+            path.write_text(json.dumps(dict(json.loads(path.read_bytes()), pick="B", observations="My note")))
+        args = ["check", session, earlier]
+        pin = json.loads(self.returns(*args, "--pin-inbox"))["inboxId"]
+        retained = ["--expect-inbox", pin]
+        add = ["--add-reply", later]
+        result = json.loads(self.returns(*args, *retained, *add))
+        self.assertEqual(result, json.loads(self.returns("check", session, later, earlier, "--pin-inbox")))
+        self.assertEqual(set(result), {"inboxId", "received", "missing"})
+        self.assertEqual(result["missing"], [])
+        self.returns("collect", session, later, earlier, "--expect-inbox", result["inboxId"])
+        for extra in (add, [*retained, *add, *add], [*retained, "--add-reply", earlier],
+                      [later, *retained, *add], ["--expect-inbox", result["inboxId"], *add]):
+            self.returns(*args, *extra, code=1)
+        earlier.write_text(json.dumps(dict(json.loads(earlier.read_bytes()), observations="Changed note")))
+        self.returns(*args, *retained, *add, code=1)
+
     def test_single_inbox_pin_prevents_a_changed_pick_between_check_and_collection(self):
         session = Path(self.returns("start", self.run_helper().stdout.strip()).strip())
         first, second = [session / f"reply-{i}.json" for i in (1, 2)]
