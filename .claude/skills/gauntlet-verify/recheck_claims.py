@@ -24,6 +24,8 @@ def schedule(claims, dependents, affected):
         ready = []
         for source in stages[-1]:
             for name in dependents[source]:
+                if name not in remaining:
+                    continue  # This dependent is deferred outside the selected targets.
                 remaining[name] -= 1
                 if not remaining[name]:
                     ready.append(name)
@@ -86,7 +88,7 @@ def index_claims(claims):
     return dependents
 
 
-def plan(claims, changed, *, stages=False, previous=None, diagnostic=False):
+def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=()):
     dependents = index_claims(claims)
     result = {}
     if previous is not None:
@@ -109,6 +111,22 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False):
             if name not in via:
                 via[name] = source
                 pending.append(name)
+    if targets:
+        result["targets"] = list(dict.fromkeys(targets))
+        for name in result["targets"]:
+            if name not in claims:
+                raise ValueError(f"unknown target claim: {name}")
+        # Walk back through every affected dependency. The single shortest
+        # explanation in via would miss parallel inputs to the same conclusion.
+        needed = set(result["targets"]).intersection(via)
+        pending = deque(needed)
+        while pending:
+            for source in claims[pending.popleft()]:
+                if source in via and source not in needed:
+                    needed.add(source)
+                    pending.append(source)
+        result["deferred"] = [name for name in via if name not in needed]
+        via = {name: source for name, source in via.items() if name in needed}
     if stages or diagnostic:
         ready, blocked = schedule(claims, dependents, via)
         if diagnostic:
@@ -134,6 +152,8 @@ if __name__ == "__main__":
                         help="corrected or relabeled claim, repeat for every change")
     parser.add_argument("--previous", action="append", type=Path, metavar="MAP",
                         help="include new claims and changed dependencies since the earlier map")
+    parser.add_argument("--target", action="append", default=[], metavar="ID",
+                        help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stages", action="store_true",
                       help="group independent rechecks, putting affected inputs before their conclusions")
@@ -147,7 +167,7 @@ if __name__ == "__main__":
             parser.error("supply --previous once")
         prior = args.previous[0] if args.previous else None
         result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
-                      diagnostic=args.diagnose)
+                      diagnostic=args.diagnose, targets=args.target)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)
