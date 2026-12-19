@@ -473,6 +473,14 @@ python3 recheck_claims.py claims.json --changed units --changed cost --target he
 
 The schedule includes every affected input the headline depends on, even when a shorter path also reaches it. Repeat `--target` for several conclusions. The report lists the selected `targets` and any other affected claims under `deferred`. An unaffected target adds no work. A cycle outside the selected work can wait, while a cycle needed by a target still blocks its schedule. Use `--diagnose` with the same targets to see why.
 
+To explain why a conclusion needs review, add `--explain` to a targeted command.
+
+```sh
+python3 recheck_claims.py claims.json --changed units --changed cost --target headline --explain
+```
+
+Under `paths`, the headline has two contributing changes. One path runs from units through revenue to the headline. The other runs from cost through margin to the headline. Each target gets one shortest path per contributing change, including changes found with `--previous`. A changed target includes a path containing only itself. An unaffected target gets an empty list. Use `--stages` for the full work order or `--diagnose` to trace changes through a cycle.
+
 Check deferred claims before relying on them. Omit `--target` to plan the entire review again. With `--previous`, the removed list still covers the whole earlier map.
 
 An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.
