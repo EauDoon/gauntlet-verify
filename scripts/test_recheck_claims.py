@@ -138,6 +138,33 @@ class RecheckTest(unittest.TestCase):
         self.assertEqual(result["recheck"], [])
         self.assertEqual(len(result["deferred"]), 6)
 
+    def test_explain_keeps_parallel_changes_and_stops_at_the_shortest_path_per_input(self):
+        path = self.root / "claims.json"
+        old = self.root / "old.json"
+        claims = {"units": [], "cost": [], "price": [], "region": [], "sales": ["units", "price"],
+                  "margin": ["sales", "cost"], "headline": ["sales", "margin"], "appendix": ["region"]}
+        path.write_text(json.dumps(claims))
+        old.write_text(json.dumps({**claims, "margin": ["sales"]}))
+        args = [sys.executable, self.script, path, "--changed", "units", "--changed", "cost",
+                "--changed", "region", "--explain"]
+        missing = subprocess.run(args, capture_output=True)
+        self.assertEqual((missing.returncode, missing.stdout), (1, b""))
+        focus = [*args, "--target", "headline", "--target", "price", "--target", "sales"]
+        report = json.loads(subprocess.check_output([*focus, "--stages", "--workers", "2"]))
+        self.assertEqual(report["paths"], {"headline": [["units", "sales", "headline"],
+                                                        ["cost", "margin", "headline"]],
+                                           "sales": [["units", "sales"]], "price": []})
+        self.assertEqual(report["deferred"], ["region", "appendix"])
+        claims["margin"].append("headline")
+        path.write_text(json.dumps(claims))
+        run = subprocess.run([*focus, "--previous", old, "--diagnose", "--changed", "headline"],
+                             capture_output=True)
+        self.assertEqual(run.returncode, 2)
+        diagnostic = json.loads(run.stdout)
+        self.assertEqual(diagnostic["cycles"], [["headline", "margin"]])
+        self.assertEqual(diagnostic["paths"]["headline"],
+                         [["headline"], ["margin", "headline"], *report["paths"]["headline"]])
+
     def test_diagnose_handles_a_deep_cycle(self):
         path = self.root / "loop.json"
         claims = {str(n): [str((n + 1) % 1500)] for n in range(1500)}
