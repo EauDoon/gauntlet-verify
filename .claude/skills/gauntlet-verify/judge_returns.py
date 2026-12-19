@@ -142,6 +142,10 @@ def read_session(folder, *, expected_session=None, **checks):
 def reviewed_texts(folder, *, expected_session, expected_property=None):
     key, pins, _, _ = read_session(folder, expected_session=expected_session,
                                    expected_property=expected_property)
+    return read_sources(folder, key, pins)
+
+
+def read_sources(folder, key, pins):
     # Both orders were verified. Read one again and require the exact bytes just checked.
     name = PACKETS[0]
     packet, packet_hash = read_object(folder.parent / name)
@@ -151,18 +155,41 @@ def reviewed_texts(folder, *, expected_session, expected_property=None):
     return packet[reference].encode(), packet[attempt].encode(), packet["property"]
 
 
-def revise(folder, parent, attempt, **checks):
-    from judge_packets import comparison_text, prepare_bytes
+def revised_bytes(attempt, earlier):
+    from judge_packets import comparison_text
 
-    reference, earlier, prop = reviewed_texts(folder, **checks)
     revised = attempt.read_bytes()
     require(comparison_text(revised.decode()) != comparison_text(earlier.decode()),
             "the revised draft matches the earlier attempt")
-    pair = prepare_bytes(reference, revised, prop, parent)
+    return revised
+
+
+def revise(folder, parent, attempt, **checks):
+    from judge_packets import prepare_bytes
+
+    reference, earlier, prop = reviewed_texts(folder, **checks)
+    pair = prepare_bytes(reference, revised_bytes(attempt, earlier), prop, parent)
     try:
         return start(pair, expected_property=prop)
     except BaseException:
         shutil.rmtree(pair)
+        raise
+
+
+def revise_panel(panel, roster, parent, attempt, expected_property=None):
+    from judge_packets import prepare_panel_bytes
+
+    folders, ids = prepared_panel(panel, roster)
+    sessions = panel_sessions(folders, expected_sessions=ids, expected_property=expected_property)
+    key, pins, _ = sessions[ids[0]]
+    reference, earlier, prop = read_sources(folders[0], key, pins)
+    revised = revised_bytes(attempt, earlier)
+    result = prepare_panel_bytes(reference, revised, prop, parent, len(folders))
+    try:
+        require(attempt.read_bytes() == revised, "the draft changed during panel setup")
+        return result
+    except BaseException:
+        shutil.rmtree(result)
         raise
 
 
@@ -515,11 +542,16 @@ if __name__ == "__main__":
     identifier.add_argument("session", type=Path)
     recover = commands.add_parser("recover-sources", help="restore the two original texts for the operator")
     revision = commands.add_parser("revise", help="start a fresh session with the earlier reference and property")
-    revision.add_argument("--attempt", action="append", type=Path, required=True, help="revised draft")
+    next_panel = commands.add_parser("panel-revise", help="start a new panel from the retained comparison")
+    next_panel.add_argument("--panel-dir", action="append", required=True, type=Path)
+    next_panel.add_argument("--expect-roster", action="append", required=True, type=Path)
+    for command in (revision, next_panel):
+        command.add_argument("--attempt", action="append", type=Path, required=True, help="revised draft")
     for command in (recover, revision):
         command.add_argument("session", type=Path)
         command.add_argument("--expect-session", action="append", required=True, metavar="ID",
                              help="match the session ID retained when issuing the forms")
+    for command in (recover, revision, next_panel):
         command.add_argument("--out-parent", action="append", required=True, type=Path)
         command.add_argument("--property", action="append", help="check the exact earlier property")
     export = commands.add_parser("handoff", help="prepare separate reader folders for an existing session")
@@ -583,11 +615,16 @@ if __name__ == "__main__":
         if args.command in ("view", "respond", "handoff", "check", "collect", "recover-sources", "revise") and args.expect_session:
             require(len(args.expect_session) == 1, "supply --expect-session only once")
             expected = args.expect_session[0]
-        if args.command in ("recover-sources", "revise"):
+        if args.command in ("recover-sources", "revise", "panel-revise"):
             require(len(args.out_parent) == 1, "supply --out-parent only once")
             require(not args.property or len(args.property) == 1, "supply --property only once")
             checks = dict(expected_session=expected, expected_property=args.property[0] if args.property else None)
-            if args.command == "revise":
+            if args.command == "panel-revise":
+                require(len(args.panel_dir) == len(args.expect_roster) == len(args.attempt) == 1,
+                        "supply --panel-dir, --expect-roster and --attempt once each")
+                print(revise_panel(args.panel_dir[0], args.expect_roster[0], args.out_parent[0],
+                                   args.attempt[0], checks["expected_property"]))
+            elif args.command == "revise":
                 require(len(args.attempt) == 1, "supply --attempt once")
                 print(revise(args.session, args.out_parent[0], args.attempt[0], **checks))
             else:
