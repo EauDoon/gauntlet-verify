@@ -1200,6 +1200,50 @@ class JudgePacketTest(unittest.TestCase):
             self.returns("panel", *inbox[:-2], "--compact", code=1)
             self.returns("panel", *inbox, "--compact", "--compact", code=1)
 
+    def test_trajectory_accounts_for_the_written_budget_before_starting_another_round(self):
+        path = self.work / "history.json"
+        rows = [{"snapshot": name, "critic": count, "craft": None}
+                for name, count in [("a", 5), ("b", 3), ("c", 1)]]
+        path.write_text(json.dumps(rows))
+        limited = json.loads(self.returns("trajectory", path, "--max-rounds", "2"))
+        self.assertEqual(limited["bestSnapshots"], ["b"])
+        self.assertEqual(len(limited["rounds"]), 3)
+        self.assertEqual(limited["ceiling"]["stopReason"], "ceiling")
+        self.assertEqual(limited["ceiling"]["eligibleRounds"], 2)
+        args = ["trajectory", path, "--max-tokens", "10", "--first-cost", "3"]
+        self.returns(*args, code=1)
+        costs = [dict(row, tokens=cost) for row, cost in zip(rows, (3, 4, 1))]
+        path.write_text(json.dumps(costs))
+        result = json.loads(self.returns(*args))
+        self.assertEqual(result["bestSnapshots"], ["b"])
+        self.assertEqual(result["ceiling"], {"unit": "tokens", "limit": 10, "spent": 7,
+                         "nextCost": 4, "eligibleRounds": 2, "stopReason": "ceiling"})
+        args[3] = "11"
+        self.assertEqual(json.loads(self.returns(*args))["bestSnapshots"], ["c"])
+        for invalid in (0, -1, True, 1.5):
+            path.write_text(json.dumps([dict(costs[0], tokens=invalid)]))
+            self.returns(*args, code=1)
+
+    def test_trajectory_checks_initial_cost_and_preserves_an_earlier_stall(self):
+        path = self.work / "history.json"
+        path.write_text("[]")
+        args = ["trajectory", path, "--max-tokens", "10", "--first-cost", "11"]
+        result = json.loads(self.returns(*args))
+        self.assertEqual(result["bestSnapshots"], [])
+        self.assertEqual(result["ceiling"]["stopReason"], "ceiling")
+        args[-1] = "10"
+        self.assertIsNone(json.loads(self.returns(*args))["ceiling"]["stopReason"])
+        for opts in (args[:-2], [*args[:2], *args[-2:]], [*args, "--max-tokens", "50"],
+                     [*args[:2], "--max-rounds", "0"]):
+            self.returns(*opts, code=1)
+        rows = [{"snapshot": str(n), "critic": count, "craft": 0, "tokens": 2}
+                for n, count in enumerate([3, 3, 4, 0])]
+        path.write_text(json.dumps(rows))
+        result = json.loads(self.returns(*args))
+        self.assertEqual(result["ceiling"]["stopReason"], "stall")
+        self.assertEqual(result["ceiling"]["spent"], 6)
+        self.assertEqual(result["bestSnapshots"], ["0", "1"])
+
     def test_round_trajectory_keeps_ties_and_stops_after_two_non_improvements(self):
         path = self.work / "history.json"
         rows = [{"snapshot": name, "critic": critic, "craft": craft}

@@ -471,16 +471,46 @@ def panel(groups, *, replies=None, **checks):
     return {"judges": judges}
 
 
-def trajectory(path):
+def check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost):
+    token_mode = max_tokens is not None
+    limit = max_tokens if token_mode else max_rounds
+    estimate = first_cost if token_mode else 1
+    spent = count = 0
+    reason = None
+    while True:
+        if count == stalled:
+            reason = "stall"
+            break
+        if spent + estimate > limit:
+            reason = "ceiling"
+            break
+        if count == len(rounds):
+            break
+        estimate = rounds[count]["tokens"] if token_mode else 1
+        spent += estimate
+        count += 1
+    return {"unit": "tokens" if token_mode else "rounds", "limit": limit, "spent": spent,
+            "nextCost": estimate, "eligibleRounds": count, "stopReason": reason}
+
+
+def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
+    require((max_tokens is None) == (first_cost is None), "use --max-tokens and --first-cost together")
+    bounded = max_rounds is not None or max_tokens is not None
     history = json.loads(path.read_text(encoding="utf-8-sig"))
-    require(isinstance(history, list) and history, "supply a nonempty list of rounds")
+    require(isinstance(history, list) and (history or bounded), "supply a list of rounds, empty only with a ceiling")
+    fields = {"snapshot", "critic", "craft"}
+    if max_tokens is not None:
+        fields.add("tokens")
     seen = set()
     rounds = []
     previous = None
     stalled = None
     for number, row in enumerate(history, 1):
-        require(isinstance(row, dict) and set(row) == {"snapshot", "critic", "craft"},
-                f"round {number}: supply snapshot, critic and craft")
+        require(isinstance(row, dict) and set(row) == fields,
+                f"round {number}: supply " + ", ".join(sorted(fields)))
+        if max_tokens is not None:
+            require(type(row["tokens"]) is int and row["tokens"] > 0,
+                    f"round {number}: supply a positive measured token count")
         name = row["snapshot"]
         require(isinstance(name, str) and name.strip() and name not in seen,
                 f"round {number}: supply a distinct snapshot ID")
@@ -496,11 +526,16 @@ def trajectory(path):
             stalled = number
         rounds.append({**row, "total": total, "delta": delta})
         previous = total
-    # Later entries remain visible but cannot replace the best snapshot at the first stall.
+    # Keep later entries visible without letting them replace an eligible snapshot.
+    result = {"rounds": rounds, "stalledAt": stalled}
     eligible = rounds[:stalled]
-    best = min(row["total"] for row in eligible)
-    return {"rounds": rounds, "stalledAt": stalled,
-            "bestSnapshots": [row["snapshot"] for row in eligible if row["total"] == best]}
+    if bounded:
+        ceiling = check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost)
+        result["ceiling"] = ceiling
+        eligible = rounds[:ceiling["eligibleRounds"]]
+    best = min((row["total"] for row in eligible), default=None)
+    result["bestSnapshots"] = [row["snapshot"] for row in eligible if row["total"] == best]
+    return result
 
 
 def compact_panel(result):
@@ -536,6 +571,10 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     trend = commands.add_parser("trajectory", help="track open findings and identify a two-round stall")
     trend.add_argument("history", type=Path, help="JSON array of snapshot, critic and craft counts")
+    limits = trend.add_mutually_exclusive_group()
+    limits.add_argument("--max-rounds", action="append", type=int, help="written ceiling in rounds")
+    limits.add_argument("--max-tokens", action="append", type=int, help="token ceiling, requires tokens in each row")
+    trend.add_argument("--first-cost", action="append", type=int, help="estimated token cost before round one")
     starter = commands.add_parser("start", help="create two response forms inside an existing pair")
     starter.add_argument("pair", type=Path)
     identifier = commands.add_parser("session-id", help="check the selected session and print its ID for the readers")
@@ -630,7 +669,14 @@ if __name__ == "__main__":
             else:
                 print(recover_sources(args.session, args.out_parent[0], **checks))
         elif args.command == "trajectory":
-            print(json.dumps(trajectory(args.history), indent=2))
+            options = {}
+            for name in ("max_rounds", "max_tokens", "first_cost"):
+                values = getattr(args, name)
+                if values:
+                    require(len(values) == 1 and values[0] > 0,
+                            f"supply --{name.replace('_', '-')} once with a positive integer")
+                    options[name] = values[0]
+            print(json.dumps(trajectory(args.history, **options), indent=2))
         elif args.command == "view":
             print(view(args.packet, args.form, expected))
         elif args.command == "respond":
