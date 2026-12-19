@@ -251,6 +251,17 @@ RETURNS_2="$PANEL/operator/judge-2/returns"
 
 For three judges, add `RETURNS_3="$PANEL/operator/judge-3/returns"` and supply all three sessions. Running setup again creates a fresh panel with new IDs. To resend a lost folder for the current round, use `panel-handoff` with the original sessions.
 
+For a revised draft, use the saved panel and the separate roster from the earlier round. This works even when the original working files are gone.
+
+```sh
+NEXT_PANEL=$(python3 judge_returns.py panel-revise --panel-dir "$PANEL" \
+  --expect-roster saved-sessions.json --attempt revised.md --out-parent .)
+```
+
+The command checks every earlier session and reuses the reference bytes, comparison property and number of judges. Add `--property "$PROPERTY"` to check the wording before starting. A stale roster or a draft matching the prior attempt or reference apart from line endings or a UTF-8 marker stops setup.
+
+After success, retain a separate copy of `$NEXT_PANEL/operator/sessions.json` under a new name. Issue only the new reader folders to fresh contexts. Use the new roster and panel for collection. The earlier round keeps its own files and replies.
+
 #### Collect a panel
 
 For a panel prepared above, use the whole panel directory so an omitted judge cannot make a partial inbox look complete. Check against the copy of `sessions.json` you saved separately when issuing forms.
