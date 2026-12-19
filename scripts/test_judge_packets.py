@@ -299,6 +299,42 @@ class JudgePacketTest(unittest.TestCase):
             return result.stderr
         return result.stdout
 
+    def test_repeated_json_fields_are_not_silently_overwritten(self):
+        pair = Path(self.run_helper().stdout.strip())
+        session = Path(self.returns("start", pair).strip())
+        reply = session / "reply-1.json"
+        answer = dict(json.loads(reply.read_bytes()), pick="A", observations="Read one")
+        args = ["check", session, reply, "--pin-inbox"]
+        for extra in ('"pick":"B"', '"observations":"Different"', '"p\\u0069ck":"A"'):
+            with self.subTest(extra=extra):
+                raw = "{" + extra + "," + json.dumps(answer)[1:]
+                reply.write_text(raw, encoding="utf-8")
+                message = self.returns(*args, code=1)
+                self.assertIn("reply 1: repeated JSON field", message)
+                self.assertNotIn("Different", message)
+                self.assertEqual(reply.read_text(encoding="utf-8"), raw)
+        reply.write_text(json.dumps(answer), encoding="utf-8-sig")
+        self.assertEqual(json.loads(self.returns(*args))["received"], ["reader-1.json"])
+
+    def test_repeated_round_fields_cannot_change_the_budget_or_best_snapshot(self):
+        history = self.work / "rounds.json"
+        args = ["trajectory", history, "--max-tokens", "10", "--first-cost", "4"]
+        row = '{"snapshot":"one","critic":3,"craft":0,"tokens":9}'
+        for extra in ('"tokens":1', '"critic":0'):
+            history.write_text("[" + row[:-1] + "," + extra + "}]", encoding="utf-8")
+            self.assertIn("repeated JSON field", self.returns(*args, code=1))
+        history.write_text("[" + row + "]", encoding="utf-8")
+        self.assertEqual(json.loads(self.returns(*args))["ceiling"]["spent"], 9)
+
+    def test_retained_roster_with_two_entries_for_one_judge_stops_recovery(self):
+        panel = Path(self.run_helper("Clarity", "--judges", "2").stdout.strip())
+        roster = panel / "operator" / "sessions.json"
+        saved = self.work / "retained.json"
+        saved.write_text('{"judge-1":"prior",' + roster.read_text(encoding="utf-8")[1:], encoding="utf-8")
+        args = ["panel-recover", "--panel-dir", panel, "--expect-roster", saved, "--out-parent", self.output]
+        self.assertIn("repeated JSON field", self.returns(*args, code=1))
+        self.assertEqual(list(self.output.iterdir()), [panel])
+
     def test_unblind_two_returned_picks_using_their_original_order(self):
         pair = Path(self.run_helper().stdout.strip())
         key = json.loads((pair / "operator-key.json").read_text())
