@@ -65,10 +65,15 @@ def prepare_bytes(reference, attempt, property_name, out_parent):
 
 
 def prepare_panel(reference, attempt, property_name, out_parent, count):
+    return prepare_panel_bytes(reference.read_bytes(), attempt.read_bytes(), property_name, out_parent, count,
+                               reference=reference, attempt=attempt)
+
+
+def prepare_panel_bytes(reference_bytes, attempt_bytes, property_name, out_parent, count, **checks):
     # Single-pair users can still run judge_packets.py on its own.
     from judge_returns import panel_handoff, read_object, start, write_json
 
-    checks = dict(reference=reference, attempt=attempt, expected_property=property_name)
+    checks["expected_property"] = property_name
     panel = Path(tempfile.mkdtemp(prefix="judge-panel-", dir=out_parent)).resolve()
     try:
         operator = panel / "operator"
@@ -77,7 +82,7 @@ def prepare_panel(reference, attempt, property_name, out_parent, count):
         sessions = {}
         for number in range(1, count + 1):
             name = f"judge-{number}"
-            pair = prepare(reference, attempt, property_name, operator).rename(operator / name)
+            pair = prepare_bytes(reference_bytes, attempt_bytes, property_name, operator).rename(operator / name)
             returns = start(pair, **checks).rename(pair / "returns")
             folders.append(returns)
             session, _ = read_object(returns / "session.json")
