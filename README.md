@@ -439,6 +439,16 @@ python3 recheck_claims.py claims.json --previous earlier.json
 
 New claims and changes to a claim’s direct inputs start a recheck of that claim and its dependents. The separate `removed` list identifies retired IDs for manual review. Reordering inputs alone has no effect. Use stable claim IDs across drafts. Add `--changed ID` for wording, values or evidence labels that changed without a change in inputs. Both maps must be complete. Add `--stages` for the checking order.
 
+To plan a review of just the headline, use the full map and name the conclusion you need.
+
+```sh
+python3 recheck_claims.py claims.json --changed units --changed cost --target headline --stages
+```
+
+The schedule includes every affected input the headline depends on, even when a shorter path also reaches it. Repeat `--target` for several conclusions. The report lists the selected `targets` and any other affected claims under `deferred`. An unaffected target adds no work. A cycle outside the selected work can wait, while a cycle needed by a target still blocks its schedule. Use `--diagnose` with the same targets to see why.
+
+Check deferred claims before relying on them. Omit `--target` to plan the entire review again. With `--previous`, the removed list still covers the whole earlier map.
+
 An unknown ID or duplicate claim key stops the command without printing a partial list. Review the map for omitted relationships. Give each affected claim to its verifier for the usual checks. The list assigns no evidence labels.
 
 ## Offline review atlas
