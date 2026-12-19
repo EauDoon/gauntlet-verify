@@ -28,9 +28,47 @@ def schedule(claims, dependents, affected):
                 if not remaining[name]:
                     ready.append(name)
     blocked = [name for name, count in remaining.items() if count]
-    if blocked:
-        raise ValueError("circular dependencies block scheduling: " + ", ".join(blocked))
-    return stages
+    return stages, blocked
+
+
+def diagnose(claims, dependents, blocked):
+    # Find strongly connected components in the unscheduled subgraph. Use
+    # explicit stacks so a long chain after a cycle needs no recursion.
+    unseen = set(blocked)
+    finished = []
+    for root in blocked:
+        if root not in unseen:
+            continue
+        unseen.remove(root)
+        stack = [(root, iter(claims[root]))]
+        while stack:
+            name, inputs = stack[-1]
+            source = next(inputs, None)
+            if source is None:
+                finished.append(name)
+                stack.pop()
+            elif source in unseen:
+                unseen.remove(source)
+                stack.append((source, iter(claims[source])))
+
+    unseen = set(blocked)
+    cycles = []
+    waiting = []
+    for root in reversed(finished):
+        if root not in unseen:
+            continue
+        unseen.remove(root)
+        group = [root]
+        for source in group:
+            for name in dependents[source]:
+                if name in unseen:
+                    unseen.remove(name)
+                    group.append(name)
+        if len(group) > 1 or root in claims[root]:
+            cycles.append(sorted(group))
+        else:
+            waiting.append(root)
+    return {"cycles": sorted(cycles), "waiting": sorted(waiting)}
 
 
 def index_claims(claims):
@@ -48,7 +86,7 @@ def index_claims(claims):
     return dependents
 
 
-def plan(claims, changed, *, stages=False, previous=None):
+def plan(claims, changed, *, stages=False, previous=None, diagnostic=False):
     dependents = index_claims(claims)
     result = {}
     if previous is not None:
@@ -71,8 +109,15 @@ def plan(claims, changed, *, stages=False, previous=None):
             if name not in via:
                 via[name] = source
                 pending.append(name)
-    if stages:
-        result["stages"] = schedule(claims, dependents, via)
+    if stages or diagnostic:
+        ready, blocked = schedule(claims, dependents, via)
+        if diagnostic:
+            result["runnableStages"] = ready
+            result.update(diagnose(claims, dependents, blocked))
+        elif blocked:
+            raise ValueError("circular dependencies block scheduling: " + ", ".join(blocked))
+        else:
+            result["stages"] = ready
     else:
         result["recheck"] = [{"claim": name, "via": source} for name, source in via.items()]
     return result
@@ -89,8 +134,11 @@ if __name__ == "__main__":
                         help="corrected or relabeled claim, repeat for every change")
     parser.add_argument("--previous", action="append", type=Path, metavar="MAP",
                         help="include new claims and changed dependencies since the earlier map")
-    parser.add_argument("--stages", action="store_true",
-                        help="group independent rechecks, putting affected inputs before their conclusions")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stages", action="store_true",
+                      help="group independent rechecks, putting affected inputs before their conclusions")
+    mode.add_argument("--diagnose", action="store_true",
+                      help="show runnable stages, circular groups and waiting conclusions (exit 2 if blocked)")
     args = parser.parse_args()
     try:
         if not args.changed and not args.previous:
@@ -98,7 +146,10 @@ if __name__ == "__main__":
         if args.previous and len(args.previous) != 1:
             parser.error("supply --previous once")
         prior = args.previous[0] if args.previous else None
-        result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior)
+        result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
+                      diagnostic=args.diagnose)
         print(json.dumps(result, indent=2))
+        if result.get("cycles"):
+            parser.exit(2)
     except (OSError, ValueError) as error:
         parser.exit(1, f"recheck claims: {error}\n")
