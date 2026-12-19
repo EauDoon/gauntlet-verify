@@ -15,13 +15,14 @@ def claim_map(pairs):
     return claims
 
 
-def schedule(claims, dependents, affected):
+def schedule(claims, dependents, affected, workers=None):
     remaining = {name: sum(dep in affected for dep in claims[name]) for name in affected}
-    ready = [name for name, count in remaining.items() if count == 0]
+    ready = deque(name for name, count in remaining.items() if count == 0)
     stages = []
     while ready:
-        stages.append(ready)
-        ready = []
+        # Reserve the entire stage before unlocking work for the next one.
+        size = len(ready) if workers is None else min(workers, len(ready))
+        stages.append([ready.popleft() for _ in range(size)])
         for source in stages[-1]:
             for name in dependents[source]:
                 if name not in remaining:
@@ -88,7 +89,9 @@ def index_claims(claims):
     return dependents
 
 
-def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=()):
+def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None):
+    if workers is not None and (workers < 1 or not (stages or diagnostic)):
+        raise ValueError("use a positive --workers count with --stages or --diagnose")
     dependents = index_claims(claims)
     result = {}
     if previous is not None:
@@ -128,7 +131,7 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
         result["deferred"] = [name for name in via if name not in needed]
         via = {name: source for name, source in via.items() if name in needed}
     if stages or diagnostic:
-        ready, blocked = schedule(claims, dependents, via)
+        ready, blocked = schedule(claims, dependents, via, workers)
         if diagnostic:
             result["runnableStages"] = ready
             result.update(diagnose(claims, dependents, blocked))
@@ -154,6 +157,8 @@ if __name__ == "__main__":
                         help="include new claims and changed dependencies since the earlier map")
     parser.add_argument("--target", action="append", default=[], metavar="ID",
                         help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
+    parser.add_argument("--workers", action="append", type=int, metavar="N",
+                        help="limit parallel checks in each stage to N available verifiers")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stages", action="store_true",
                       help="group independent rechecks, putting affected inputs before their conclusions")
@@ -165,9 +170,12 @@ if __name__ == "__main__":
             parser.error("supply --changed or --previous")
         if args.previous and len(args.previous) != 1:
             parser.error("supply --previous once")
+        if args.workers and len(args.workers) != 1:
+            parser.error("supply --workers once")
         prior = args.previous[0] if args.previous else None
         result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
-                      diagnostic=args.diagnose, targets=args.target)
+                      diagnostic=args.diagnose, targets=args.target,
+                      workers=args.workers[0] if args.workers else None)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)

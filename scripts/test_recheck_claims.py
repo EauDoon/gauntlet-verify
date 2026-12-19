@@ -56,6 +56,31 @@ class RecheckTest(unittest.TestCase):
         self.assertEqual([r["claim"] for r in rows], ["cost", "units", "margin", "revenue", "headline", "summary"])
         self.assertEqual(rows[2]["via"], "cost")
 
+    def test_limit_parallel_work_without_losing_ready_claims_or_unlocking_too_early(self):
+        path = self.root / "claims.json"
+        claims = {"a": [], "b": [], "c": [], "sum": ["a", "b"], "total": ["sum", "c"],
+                  "loop": ["a", "loop"], "wait": ["loop"]}
+        path.write_text(json.dumps(claims))
+        args = [sys.executable, self.script, path, "--changed", "a", "--changed", "b", "--changed", "c"]
+        focus = [*args, "--target", "total", "--stages"]
+        two = [["a", "b"], ["c", "sum"], ["total"]]
+        report = json.loads(subprocess.check_output([*focus, "--workers", "2"]))
+        self.assertEqual(report["stages"], two)
+        self.assertEqual(report["deferred"], ["loop", "wait"])
+        one = json.loads(subprocess.check_output([*focus, "--workers", "1"]))
+        self.assertEqual(one["stages"], [[key] for key in ("a", "b", "c", "sum", "total")])
+        self.assertEqual(subprocess.check_output([*focus, "--workers", "10"]), subprocess.check_output(focus))
+        blocked = subprocess.run([*args, "--diagnose", "--workers", "2"], capture_output=True)
+        self.assertEqual(blocked.returncode, 2)
+        self.assertEqual(json.loads(blocked.stdout), {"runnableStages": two, "cycles": [["loop"]], "waiting": ["wait"]})
+        for invalid in ([], ["--stages", "--workers", "1"], ["--stages", "--workers", "0"]):
+            result = subprocess.run([*args, "--workers", "2", *invalid], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+        for limit in ("-1", "0"):
+            result = subprocess.run([*focus, "--workers", limit], capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+
     def test_cycles_and_long_chains_do_not_repeat_or_drop_claims(self):
         chain = {str(n): [str(n - 1)] for n in range(1, 1501)}
         chain["0"] = ["1500"]
