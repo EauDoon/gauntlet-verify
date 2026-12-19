@@ -23,9 +23,23 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class RepeatedField(ValueError):
+    """A repeated field makes the recorded reading ambiguous."""
+
+
+def unique_fields(pairs):
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            # A field name can contain reader text. Keep blind diagnostics generic.
+            raise RepeatedField("repeated JSON field, keep one value per field")
+        fields[name] = value
+    return fields
+
+
 def read_object(path):
     raw = path.read_bytes()
-    value = json.loads(raw.decode("utf-8-sig"))
+    value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
     require(isinstance(value, dict), f"{path.name} must contain a JSON object")
     return value, digest(raw)
 
@@ -244,6 +258,8 @@ def read_answer(path, position):
         reply, _ = read_object(path)
     except OSError as error:
         raise ValueError(f"{position}: {error.strerror}") from None
+    except RepeatedField as error:
+        raise ValueError(f"{position}: {error}") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError(f"{position}: invalid JSON") from None
     except ValueError:
@@ -513,7 +529,7 @@ def check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost):
 def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
     require((max_tokens is None) == (first_cost is None), "use --max-tokens and --first-cost together")
     bounded = max_rounds is not None or max_tokens is not None
-    history = json.loads(path.read_text(encoding="utf-8-sig"))
+    history = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
     require(isinstance(history, list) and (history or bounded), "supply a list of rounds, empty only with a ceiling")
     fields = {"snapshot", "critic", "craft"}
     if max_tokens is not None:

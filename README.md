@@ -127,6 +127,8 @@ RETURNS=$(python3 judge_returns.py start "$PAIR" --reference reference.md --atte
 
 If either file changed or the property differs, the command exits 1 without creating a session. Choose the right pair or prepare a new one before handoff. On both `start` and `collect`, `--property` checks the exact wording, including case and spacing. You can omit it or use it alone when the original files are unavailable.
 
+Use each field name only once per JSON object. If a reply, saved session, roster or round history repeats a field, `judge_returns.py` stops without choosing a value. Confirm the intended reading and keep just that entry before retrying.
+
 Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
 
 To prepare separate folders or replace a lost blank form after a reply arrives, use the original session.
