@@ -123,6 +123,26 @@ class JudgePacketTest(unittest.TestCase):
             resend = Path(self.returns("panel-handoff", *prepared, *partial, "--out-parent", self.work).strip())
             self.assertEqual(list(resend.iterdir()), [resend / names[-1]])
 
+    def test_panel_recovery_checks_every_judge_before_restoring_original_bytes(self):
+        self.attempt.write_bytes(b"\xef\xbb\xbfFollow the blue line.\r\n")
+        originals = {"reference.txt": self.reference.read_bytes(), "attempt.txt": self.attempt.read_bytes()}
+        panel = Path(self.run_helper("Clarity", "--judges", "3").stdout.strip()).rename(self.work / "moved")
+        self.reference.unlink()
+        self.attempt.unlink()
+        roster = self.work / "saved.json"
+        args = ["panel-recover", "--panel-dir", panel, "--expect-roster", roster, "--out-parent", self.output]
+        roster.write_text("{}")
+        self.assertIn("retained roster", self.returns(*args, code=1))
+        shutil.copy(panel / "operator/sessions.json", roster)
+        self.returns(*args, "--property", "Tone", code=1)
+        self.returns(*args, "--expect-roster", roster, code=1)
+        self.assertEqual(list(self.output.iterdir()), [])
+        out = Path(self.returns(*args, "--property", "Clarity").strip())
+        self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, originals)
+        (panel / "operator/judge-3/reader-2.json").write_text("{}")
+        self.assertIn("--judge 3", self.returns(*args, code=1))
+        self.assertEqual(list(self.output.iterdir()), [out])
+
     def test_panel_revision_keeps_the_bar_and_size_with_fresh_readings(self):
         reference = self.reference.read_bytes()
         panels = [Path(self.run_helper("Clarity", "--judges", str(n)).stdout.strip()) for n in (2, 3)]
