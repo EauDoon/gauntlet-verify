@@ -250,3 +250,28 @@ class RecheckTest(unittest.TestCase):
         old.write_text('{"total":["missing"]}')
         failed = subprocess.run(args, capture_output=True)
         self.assertEqual((failed.returncode, failed.stdout), (1, b""))
+
+class SnapshotTextTest(unittest.TestCase):
+    def test_same_ids_updated_fact_and_stale_snapshot(self):
+        script = Path(__file__).resolve().parents[1] / ".claude/skills/gauntlet-verify/recheck_claims.py"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shutil.copy(script, root)
+            dependencies = {"revenue":["units"], "headline":["revenue"], "units":[], "other":[]}
+            facts = {"units":"12 units", "revenue":"Sales", "headline":"Total", "other":"No change"}
+            for path, obj in {"graph":dependencies,"old":facts,"new":{**facts, "units":"13 units"},
+                              "bad":{"units":"12 units"}}.items():
+                (root/path).write_text(json.dumps(obj), encoding="utf-8")
+            def run(*args):
+                return subprocess.run([sys.executable,script.name,"graph","--previous","graph",
+                                       "--target","headline","--explain",*args], cwd=root, capture_output=True,text=True)
+            self.assertEqual(json.loads(run().stdout)["recheck"], [])
+            changed = run("--compare-text","old","new")
+            self.assertEqual(changed.returncode,0,changed.stderr)
+            result = json.loads(changed.stdout)
+            self.assertEqual(result["textChanged"],["units"])
+            self.assertEqual(result["paths"]["headline"],[["units","revenue","headline"]])
+            self.assertEqual(set(entry["claim"] for entry in result["recheck"]),{"units","revenue","headline"})
+            bad = run("--compare-text","bad","new")
+            self.assertEqual((bad.returncode,bad.stdout),(1,""))
+            self.assertIn("exactly",bad.stderr)

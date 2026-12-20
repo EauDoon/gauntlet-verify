@@ -149,7 +149,7 @@ def explain_target(claims, affected, target, cycle_for):
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
-         explain=False, critical_first=False):
+         explain=False, critical_first=False, compare_text=None):
     if critical_first and workers is None:
         raise ValueError("use --critical-first with --workers")
     if explain and not targets:
@@ -158,11 +158,22 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
         raise ValueError("use a positive --workers count with --stages or --diagnose")
     dependents = index_claims(claims)
     result = {}
+    if compare_text is not None and previous is None:
+        raise ValueError("use --compare-text with --previous")
     if previous is not None:
         earlier = read_map(previous)
         index_claims(earlier)
         edits = [name for name, deps in claims.items()
                  if name not in earlier or set(deps) != set(earlier[name])]
+        if compare_text is not None:
+            old, new = (read_map(path) for path in compare_text)
+            for snapshot, graph in ((old, earlier), (new, claims)):
+                if not isinstance(snapshot, dict) or snapshot.keys() != graph.keys():
+                    raise ValueError("each text snapshot must cover exactly the IDs in its claim map")
+                if any(not isinstance(value, str) or not value.strip() for value in snapshot.values()):
+                    raise ValueError("each claim needs nonblank text in its snapshot")
+            result["textChanged"] = [name for name in claims if name in old and old[name] != new[name]]
+            edits.extend(result["textChanged"])
         changed = [*changed, *edits]
         result["removed"] = [name for name in earlier if name not in claims]
     # Start with all corrections so a shared conclusion gets one shortest explanation.
@@ -231,6 +242,8 @@ if __name__ == "__main__":
                         help="corrected or relabeled claim, repeat for every change")
     parser.add_argument("--previous", action="append", type=Path, metavar="MAP",
                         help="include new claims and changed dependencies since the earlier map")
+    parser.add_argument("--compare-text", nargs=2, action="append", type=Path, metavar=("BEFORE", "AFTER"),
+                        help="also compare the text of matching claim IDs in two complete JSON snapshots")
     parser.add_argument("--target", action="append", default=[], metavar="ID",
                         help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
     parser.add_argument("--workers", action="append", type=int, metavar="N",
@@ -252,11 +265,14 @@ if __name__ == "__main__":
             parser.error("supply --previous once")
         if args.workers and len(args.workers) != 1:
             parser.error("supply --workers once")
+        if args.compare_text and len(args.compare_text) != 1:
+            parser.error("supply --compare-text once")
         prior = args.previous[0] if args.previous else None
         result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
                       diagnostic=args.diagnose, targets=args.target,
                       workers=args.workers[0] if args.workers else None, explain=args.explain,
-                      critical_first=args.critical_first)
+                      critical_first=args.critical_first,
+                      compare_text=args.compare_text[0] if args.compare_text else None)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)

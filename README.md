@@ -475,6 +475,8 @@ python3 recheck_claims.py claims.json --previous earlier.json
 
 New claims and changes to a claim’s direct inputs start a recheck of that claim and its dependents. The separate `removed` list identifies retired IDs for manual review. Reordering inputs alone has no effect. Use stable claim IDs across drafts. Add `--changed ID` for wording, values or evidence labels that changed without a change in inputs. Both maps must be complete. Add `--stages` for the checking order.
 
+If you saved the wording of each claim, use the same IDs in two JSON objects mapping each claim to its nonblank text. Each must cover its corresponding map exactly. Run `python3 recheck_claims.py claims.json --previous earlier.json --compare-text before.json after.json`. The report lists matching IDs whose exact text changed under `textChanged` and schedules their dependents even when no inputs changed. New and removed IDs still follow the map comparison. Text stays out of the report. Use `--changed` for changes to evidence outside the saved text.
+
 To plan a review of just the headline, use the full map and name the conclusion you need.
 
 ```sh
