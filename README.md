@@ -38,7 +38,7 @@ during setup.
 
 Inspect your workspace for supported skill formats and save locations,
 fresh reviewer sessions, source access, and a lasting place for the log.
-Adapt the Claude instructions to the capabilities you actually have.
+Adapt the skill instructions to the capabilities of your LLM host.
 
 Save these rules in the skill. Put a short version in the description or
 trigger field your workspace uses to select skills for incoming requests.
@@ -82,7 +82,7 @@ Once it is ready, bring it one of these jobs.
 | An unfinished pricing page and a published page you admire | “Compare our pricing page with Linear’s. Focus on how easily a buyer can choose a plan.” |
 | A board memo whose conclusion depends on several figures | “Check the claims behind the revenue forecast. Show me which figures have enough evidence to use.” |
 
-The full instructions are in the [skill file](.claude/skills/gauntlet-verify/SKILL.md). Claude app users can also upload the [release ZIP](https://github.com/EauDoon/gauntlet-verify/releases/latest/download/gauntlet-verify.zip) under **Customize > Skills** with code execution enabled. If you also have the upstream Gauntlet Loop installed, enable one at a time.
+The full instructions are in the [skill file](.claude/skills/gauntlet-verify/SKILL.md). On the supported LLM app, you can also upload the [release ZIP](https://github.com/EauDoon/gauntlet-verify/releases/latest/download/gauntlet-verify.zip) under **Customize > Skills** with code execution enabled. If you also have the upstream Gauntlet Loop installed, enable one at a time.
 
 ## How it decides
 
