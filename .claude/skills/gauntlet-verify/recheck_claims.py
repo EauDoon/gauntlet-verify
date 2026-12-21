@@ -64,6 +64,35 @@ def shorter_schedule(claims, dependents, affected, workers, stages):
     return candidate if len(candidate) < len(stages) else stages
 
 
+def timeline(claims, dependents, stages, workers, minutes):
+    """Start a ready check when a verifier is free. Break ties by stage order."""
+    if (not isinstance(minutes, dict) or minutes.keys() != claims.keys()
+            or any(type(n) is not int or n <= 0 for n in minutes.values())):
+        raise ValueError("supply positive whole minutes for every claim ID")
+    order = {name: rank for rank, name in enumerate(n for stage in stages for n in stage)}
+    pending = {name: sum(source in order for source in claims[name]) for name in order}
+    ready = [(order[name], name) for name in order if not pending[name]]
+    heapq.heapify(ready)
+    active, checks = [], []
+    now = 0
+    while ready or active:
+        while ready and len(active) < workers:
+            rank, name = heapq.heappop(ready)
+            finish = now + minutes[name]
+            checks.append({"claim": name, "start": now, "finish": finish})
+            heapq.heappush(active, (finish, rank, name))
+        now = active[0][0]
+        # Release all simultaneous completions before filling the next slots.
+        while active and active[0][0] == now:
+            _, _, source = heapq.heappop(active)
+            for child in dependents[source]:
+                if child in pending:
+                    pending[child] -= 1
+                    if not pending[child]:
+                        heapq.heappush(ready, (order[child], child))
+    return checks
+
+
 def diagnose(claims, dependents, blocked):
     # Find strongly connected components in the unscheduled subgraph. Use
     # explicit stacks so a long chain after a cycle needs no recursion.
@@ -149,7 +178,9 @@ def explain_target(claims, affected, target, cycle_for):
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
-         explain=False, critical_first=False, compare_text=None):
+         explain=False, critical_first=False, compare_text=None, minutes=None):
+    if minutes is not None and workers is None:
+        raise ValueError("use --minutes with --workers")
     if critical_first and workers is None:
         raise ValueError("use --critical-first with --workers")
     if explain and not targets:
@@ -216,6 +247,8 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
             raise ValueError("circular dependencies block scheduling: " + ", ".join(blocked))
         else:
             result["stages"] = ready
+        if minutes is not None:
+            result["timeline"] = timeline(claims, dependents, ready, workers, read_map(minutes))
     else:
         result["recheck"] = [{"claim": name, "via": source} for name, source in via.items()]
     if explain:
@@ -248,6 +281,9 @@ if __name__ == "__main__":
                         help="limit work to the affected inputs and conclusions needed for this claim, repeatable")
     parser.add_argument("--workers", action="append", type=int, metavar="N",
                         help="limit parallel checks in each stage to N available verifiers")
+    parser.add_argument("--minutes", action="append", type=Path, metavar="MAP",
+                        help="also estimate start and finish minutes without stage barriers, "
+                             "using --workers and a JSON map of all claim IDs to positive whole minutes")
     parser.add_argument("--critical-first", action="store_true",
                         help="try longer chains first with --workers, keeping the shorter schedule")
     parser.add_argument("--explain", action="store_true",
@@ -265,6 +301,8 @@ if __name__ == "__main__":
             parser.error("supply --previous once")
         if args.workers and len(args.workers) != 1:
             parser.error("supply --workers once")
+        if args.minutes and len(args.minutes) != 1:
+            parser.error("supply --minutes once")
         if args.compare_text and len(args.compare_text) != 1:
             parser.error("supply --compare-text once")
         prior = args.previous[0] if args.previous else None
@@ -272,7 +310,8 @@ if __name__ == "__main__":
                       diagnostic=args.diagnose, targets=args.target,
                       workers=args.workers[0] if args.workers else None, explain=args.explain,
                       critical_first=args.critical_first,
-                      compare_text=args.compare_text[0] if args.compare_text else None)
+                      compare_text=args.compare_text[0] if args.compare_text else None,
+                      minutes=args.minutes[0] if args.minutes else None)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)
