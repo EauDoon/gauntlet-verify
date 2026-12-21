@@ -31,6 +31,28 @@ class RecheckTest(unittest.TestCase):
             return result.stderr
         return json.loads(result.stdout)["stages" if stages else "recheck"]
 
+    def test_timed_plan_releases_checks_without_waiting_for_unrelated_work(self):
+        path = self.root / "map.json"
+        path.write_text(json.dumps({"long": [], "short": [], "next": ["short"],
+                                    "end": ["long", "next"], "loop": ["loop"]}))
+        times = self.root / "times.json"
+        durations = {"long": 10, "short": 1, "next": 4, "end": 2, "loop": 1}
+        times.write_text(json.dumps(durations))
+        args = [sys.executable, self.script, path, "--changed", "long", "--changed", "short",
+                "--changed", "loop", "--diagnose", "--workers", "2", "--minutes", times]
+        result = subprocess.run(args, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["cycles"], [["loop"]])
+        self.assertEqual([(c["claim"], c["start"], c["finish"]) for c in plan["timeline"]],
+                         [("long", 0, 10), ("short", 0, 1), ("next", 1, 5), ("end", 10, 12)])
+        limited = json.loads(subprocess.check_output([*args, "--target", "next"]))
+        self.assertEqual([c["claim"] for c in limited["timeline"]], ["short", "next"])
+        for invalid in [{}, dict(durations, next=False), dict(durations, end=0)]:
+            times.write_text(json.dumps(invalid))
+            failed = subprocess.run(args, capture_output=True)
+            self.assertEqual((failed.returncode, failed.stdout), (1, b""))
+
     def test_stages_wait_for_every_affected_input_even_for_another_changed_claim(self):
         claims = {"units": [], "price": [], "headline": ["units", "margin"],
                   "sales": ["units", "price"], "counts": ["units"], "margin": ["sales"],
