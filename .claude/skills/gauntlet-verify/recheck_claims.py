@@ -64,12 +64,21 @@ def shorter_schedule(claims, dependents, affected, workers, stages):
     return candidate if len(candidate) < len(stages) else stages
 
 
-def timeline(claims, dependents, stages, workers, minutes):
+def timeline(claims, dependents, stages, workers, minutes, *, duration_first=False):
     """Start a ready check when a verifier is free. Break ties by stage order."""
     if (not isinstance(minutes, dict) or minutes.keys() != claims.keys()
             or any(type(n) is not int or n <= 0 for n in minutes.values())):
         raise ValueError("supply positive whole minutes for every claim ID")
     order = {name: rank for rank, name in enumerate(n for stage in stages for n in stage)}
+    if duration_first:
+        # Stages give a topological order for runnable work only. Prefer
+        # the longest remaining path in minutes, preserving ties.
+        remaining = {}
+        for name in reversed(order):
+            remaining[name] = minutes[name] + max(
+                (remaining[child] for child in dependents[name] if child in order), default=0)
+        ranked = sorted(order, key=remaining.get, reverse=True)
+        order = {name: rank for rank, name in enumerate(ranked)}
     pending = {name: sum(source in order for source in claims[name]) for name in order}
     ready = [(order[name], name) for name in order if not pending[name]]
     heapq.heapify(ready)
@@ -178,7 +187,9 @@ def explain_target(claims, affected, target, cycle_for):
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
-         explain=False, critical_first=False, compare_text=None, minutes=None):
+         explain=False, critical_first=False, compare_text=None, minutes=None, duration_first=False):
+    if duration_first and minutes is None:
+        raise ValueError("use --duration-first with --minutes")
     if minutes is not None and workers is None:
         raise ValueError("use --minutes with --workers")
     if critical_first and workers is None:
@@ -248,7 +259,17 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
         else:
             result["stages"] = ready
         if minutes is not None:
-            result["timeline"] = timeline(claims, dependents, ready, workers, read_map(minutes))
+            durations = read_map(minutes)
+            checks = timeline(claims, dependents, ready, workers, durations)
+            if duration_first:
+                alternative = timeline(claims, dependents, ready, workers, durations, duration_first=True)
+                original = max((task["finish"] for task in checks), default=0)
+                proposed = max((task["finish"] for task in alternative), default=0)
+                if proposed < original:
+                    checks = alternative
+                result["durationComparison"] = {"originalMinutes": original, "trialMinutes": proposed,
+                                                "savedMinutes": max(0, original - proposed)}
+            result["timeline"] = checks
     else:
         result["recheck"] = [{"claim": name, "via": source} for name, source in via.items()]
     if explain:
@@ -284,6 +305,10 @@ if __name__ == "__main__":
     parser.add_argument("--minutes", action="append", type=Path, metavar="MAP",
                         help="also estimate start and finish minutes without stage barriers, "
                              "using --workers and a JSON map of all claim IDs to positive whole minutes")
+    parser.add_argument("--duration-first", action="store_true",
+                        help="with --minutes, try the longest remaining path in minutes first. "
+                             "Change only the timeline and only if it finishes earlier. "
+                             "The stage groups stay unchanged. This heuristic need not be optimal.")
     parser.add_argument("--critical-first", action="store_true",
                         help="try longer chains first with --workers, keeping the shorter schedule")
     parser.add_argument("--explain", action="store_true",
@@ -311,7 +336,7 @@ if __name__ == "__main__":
                       workers=args.workers[0] if args.workers else None, explain=args.explain,
                       critical_first=args.critical_first,
                       compare_text=args.compare_text[0] if args.compare_text else None,
-                      minutes=args.minutes[0] if args.minutes else None)
+                      minutes=args.minutes[0] if args.minutes else None, duration_first=args.duration_first)
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)

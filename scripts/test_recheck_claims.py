@@ -31,6 +31,54 @@ class RecheckTest(unittest.TestCase):
             return result.stderr
         return json.loads(result.stdout)["stages" if stages else "recheck"]
 
+    def test_duration_first_keeps_only_a_faster_timeline(self):
+        claims = self.root / "claims.json"
+        times = self.root / "durations.json"
+        def compare(durations, dependencies=None):
+            graph = dict.fromkeys(durations, [])
+            graph.update(dependencies or {})
+            claims.write_text(json.dumps(graph))
+            times.write_text(json.dumps(durations))
+            args = [sys.executable, self.script, claims, "--workers", "2", "--minutes", times, "--stages"]
+            for key in durations:
+                args.extend(["--changed", key])
+            before = json.loads(subprocess.check_output(args))
+            after = json.loads(subprocess.check_output([*args, "--duration-first"]))
+            self.assertEqual(after["stages"], before["stages"])
+            if not after["durationComparison"]["savedMinutes"]:
+                self.assertEqual(after["timeline"], before["timeline"])
+            return after
+
+        faster = compare({"a": 1, "b": 1, "c": 10})
+        self.assertEqual(faster["durationComparison"], {"originalMinutes": 11, "trialMinutes": 10,
+                                                        "savedMinutes": 1})
+        self.assertEqual([(c["claim"], c["start"], c["finish"]) for c in faster["timeline"]],
+                         [("c", 0, 10), ("a", 0, 1), ("b", 1, 2)])
+        serial = compare({"a": 1, "b": 1, "c": 10}, {"c": ["b"], "b": ["a"]})
+        self.assertEqual(serial["durationComparison"]["trialMinutes"], 12)
+        # Picking long checks first can make a balanced partition worse.
+        slower = compare({"a": 3, "b": 2, "c": 2, "d": 3, "e": 2})
+        self.assertEqual(slower["durationComparison"], {"originalMinutes": 6, "trialMinutes": 7,
+                                                        "savedMinutes": 0})
+
+    def test_duration_priority_counts_successors_and_skips_blocked_work(self):
+        claims, times = self.root / "claims.json", self.root / "times.json"
+        claims.write_text(json.dumps({"a": [], "b": [], "c": [], "end": ["c"], "loop": ["loop", "a"]}))
+        times.write_text(json.dumps(dict(a=3, b=3, c=1, end=8, loop=100)))
+        args = [sys.executable, self.script, claims, "--workers", "2", "--diagnose", "--duration-first",
+                "--changed", "a", "--changed", "b", "--changed", "c"]
+        self.assertEqual(subprocess.run(args, capture_output=True).returncode, 1)
+        args += ["--minutes", times]
+        result = subprocess.run(args, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["cycles"], [["loop"]])
+        self.assertEqual(plan["durationComparison"]["savedMinutes"], 3)
+        self.assertEqual([(x["claim"], x["start"]) for x in plan["timeline"]],
+                         [("c", 0), ("a", 0), ("end", 1), ("b", 3)])
+        focused = json.loads(subprocess.check_output([*args, "--target", "end"]))
+        self.assertEqual([x["claim"] for x in focused["timeline"]], ["c", "end"])
+
     def test_timed_plan_releases_checks_without_waiting_for_unrelated_work(self):
         path = self.root / "map.json"
         path.write_text(json.dumps({"long": [], "short": [], "next": ["short"],
