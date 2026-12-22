@@ -509,12 +509,17 @@ def check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost):
     limit = max_tokens if token_mode else max_rounds
     estimate = first_cost if token_mode else 1
     spent = count = 0
+    binding = []
     reason = None
     while True:
         if count == stalled:
             reason = "stall"
             break
-        if spent + estimate > limit:
+        if max_rounds is not None and count >= max_rounds:
+            binding.append("rounds")
+        if token_mode and spent + estimate > max_tokens:
+            binding.append("tokens")
+        if binding:
             reason = "ceiling"
             break
         if count == len(rounds):
@@ -522,8 +527,11 @@ def check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost):
         estimate = rounds[count]["tokens"] if token_mode else 1
         spent += estimate
         count += 1
-    return {"unit": "tokens" if token_mode else "rounds", "limit": limit, "spent": spent,
-            "nextCost": estimate, "eligibleRounds": count, "stopReason": reason}
+    result = {"unit": "tokens" if token_mode else "rounds", "limit": limit, "spent": spent,
+              "nextCost": estimate, "eligibleRounds": count, "stopReason": reason}
+    if token_mode and max_rounds is not None:
+        result.update(roundLimit=max_rounds, binding=binding)
+    return result
 
 
 def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
@@ -604,9 +612,11 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     trend = commands.add_parser("trajectory", help="track open findings and identify a two-round stall")
     trend.add_argument("history", type=Path, help="JSON array of snapshot, critic and craft counts")
-    limits = trend.add_mutually_exclusive_group()
-    limits.add_argument("--max-rounds", action="append", type=int, help="written ceiling in rounds")
-    limits.add_argument("--max-tokens", action="append", type=int, help="token ceiling, requires tokens in each row")
+    trend.add_argument("--max-rounds", action="append", type=int,
+                       help="written ceiling in rounds. Combine with --max-tokens to stop at either limit")
+    trend.add_argument("--max-tokens", action="append", type=int,
+                       help="token ceiling, requires tokens in each row and --first-cost. "
+                            "With both limits, binding lists the limits preventing another round")
     trend.add_argument("--first-cost", action="append", type=int, help="estimated token cost before round one")
     starter = commands.add_parser("start", help="create two response forms inside an existing pair")
     starter.add_argument("pair", type=Path)
