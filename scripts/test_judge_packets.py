@@ -1276,6 +1276,30 @@ class JudgePacketTest(unittest.TestCase):
             self.returns("panel", *inbox[:-2], "--compact", code=1)
             self.returns("panel", *inbox, "--compact", "--compact", code=1)
 
+    def test_trajectory_limits_both_eligible_rounds_and_token_spend(self):
+        path = self.work / "history.json"
+        history = [dict(snapshot=str(i), critic=3 - i, craft=0, tokens=20) for i in range(3)]
+        path.write_text(json.dumps(history))
+        args = ["trajectory", path, "--max-rounds", "2", "--max-tokens", "50", "--first-cost", "20"]
+        for rounds, cap, count, binding in [
+            (2, 50, 2, ["rounds", "tokens"]), (1, 100, 1, ["rounds"]),
+            (3, 19, 0, ["tokens"]), (3, 40, 2, ["tokens"]), (4, 80, 3, []),
+        ]:
+            args[3], args[5] = str(rounds), str(cap)
+            result = json.loads(self.returns(*args))
+            self.assertEqual(len(result["rounds"]), 3)
+            self.assertEqual(result["bestSnapshots"], [str(count - 1)] if count else [])
+            self.assertEqual(result["ceiling"], {
+                "unit": "tokens", "limit": cap, "spent": count * 20,
+                "nextCost": 20, "eligibleRounds": count, "roundLimit": rounds,
+                "binding": binding, "stopReason": "ceiling" if binding else None})
+        self.returns(*args[:-2], code=1)
+        self.returns(*args, "--max-rounds", "5", code=1)
+        path.write_text(json.dumps([dict(row, critic=3) for row in history]))
+        result = json.loads(self.returns(*args))
+        self.assertEqual(result["ceiling"]["stopReason"], "stall")
+        self.assertEqual(result["ceiling"]["binding"], [])
+
     def test_trajectory_accounts_for_the_written_budget_before_starting_another_round(self):
         path = self.work / "history.json"
         rows = [{"snapshot": name, "critic": count, "craft": None}
