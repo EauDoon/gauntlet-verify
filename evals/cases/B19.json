@@ -10,7 +10,8 @@
     {
       "type": "skill_contains_all",
       "phrases": [
-        "one judge once the critic's findings stop dropping or the user calls the build ready"
+        "one judge once the critic's findings stop dropping or the user calls the build ready",
+        "a flat critic since the last verdict calls for the judge, not a stop"
       ]
     }
   ]

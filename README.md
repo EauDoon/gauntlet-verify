@@ -106,7 +106,7 @@ Before reviewers start, the assistant records a limit in rounds or tokens. It te
 
 A fresh reviewer compares your work with the reference and names the gaps an edit could fix. Blind judges see the pair in both orders. They distinguish differences in craft, such as a confusing price comparison, from clues such as a familiar brand. Each round saves a version. If progress stalls or the budget runs out, you get the best version so far and the gaps still open.
 
-For two UTF-8 texts, use the Python helpers in the [source skill directory](.claude/skills/gauntlet-verify/). The v1.1.0 release ZIP contains the skill instructions only. Run these commands from the source skill directory with Python 3.9 or later.
+For two UTF-8 texts, use the Python helpers in the [source skill directory](.claude/skills/gauntlet-verify/). The [short guide](.claude/skills/gauntlet-verify/helpers.md) beside them covers the usual path. The options are below. The release ZIP includes them from v1.2.0; earlier ZIPs hold the skill instructions only. Run these commands from the source skill directory with Python 3.9 or later.
 
 ```sh
 PROPERTY="Clarity of the first instruction"
@@ -129,7 +129,7 @@ If either file changed or the property differs, the command exits 1 without crea
 
 Use each field name only once per JSON object. If a reply, saved session, roster or round history repeats a field, `judge_returns.py` stops without choosing a value. Confirm the intended reading and keep just that entry before retrying.
 
-Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator.
+Use a fresh context for each reader. Give each reader only their numbered packet and matching `reply-1.json` or `reply-2.json` from `$RETURNS`. Ask them to enter `A`, `B` or `unsure` under `pick` and write their reasoning, including quoted tells, under `observations`. Keep the session and operator files with the coordinator. If a reader shares your filesystem, as a subagent does, paste the output of `view` into its brief instead of giving it a path, and choose an `--out-parent` outside the skill directory. The key sits close to each reader's files.
 
 To prepare separate folders or replace a lost blank form after a reply arrives, use the original session.
 
@@ -388,13 +388,17 @@ Keep a private JSON array in round order. Give each saved draft a distinct ID. E
 ]
 ```
 
-Run `python3 judge_returns.py trajectory rounds.json`. Each delta is the change in the combined count from the previous round. Here the totals are 5, 2, 2 and 4. The first two consecutive rounds without a drop end at round 4, so `stalledAt` is 4. Snapshots two and three tie for fewest issues. Both appear in `bestSnapshots` for a parked review. Any rows after the first stall stay visible but are excluded from that choice.
+Run `python3 judge_returns.py trajectory rounds.json`. Each `total` adds open critic findings to open craft tells, and each delta is the change in that total from the previous round. A tell stays open until a later verdict drops it, so an unjudged round keeps the tells from the last verdict. Drafts before the first verdict are charged the tells it found. Here the totals are 6, 2, 2 and 4.
+
+A loop stalls after two verdicts in a row with no drop, each compared with the verdict before it. An unjudged round cannot stall it. Here that happens at round 4, so `stalledAt` is 4. Snapshots two and three tie for fewest issues. Both appear in `bestSnapshots` for a parked review. Any rows after the first stall stay visible but are excluded from that choice.
+
+At light the judge waits for the critic. If the latest round is unjudged, `judgeDue` appears when critic findings hold or rise, or reach zero after round one. It can appear at a round ceiling, because a verdict on the latest draft finishes that round. It does not appear once a token ceiling stops the loop. Medium and full owe a verdict every round. Seat the judge on that draft and replace the `null` in its row with the number of craft tells it names.
 
 The helper cannot infer craft tells or a Done verdict from picks. On Done use the judged snapshot. Keep the original ceiling and other stopping rules in force.
 
 #### Check the budget before another round
 
-Supply the ceiling you wrote down before review. For a round limit, use the same history as above. For a token limit, add a positive integer `tokens` to every row with that round's measured cost. Give the original estimate for the first round as `--first-cost`.
+Supply the ceiling you wrote down before review. For a round limit, use the same history as above. For a token limit, add a positive integer `tokens` to every row with that round's measured cost. You can leave those costs in the file when you check a round limit alone. Give the original estimate for the first round as `--first-cost`.
 
 ```sh
 python3 judge_returns.py trajectory rounds.json --max-rounds 3

@@ -17,7 +17,8 @@
         "rechecks every area that passed in an earlier round",
         "two rounds in a row with no drop in the combined count",
         "not the last round",
-        "The builder owns the diagnosis"
+        "The builder owns the diagnosis",
+        "A tell counts as open in every draft, earlier ones included, until a later verdict drops it"
       ]
     }
   ]

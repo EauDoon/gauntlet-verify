@@ -33,7 +33,10 @@ def prepare_bytes(reference, attempt, property_name, out_parent):
     texts = {}
     digests = {}
     for role, raw in (("reference", reference), ("attempt", attempt)):
-        text = raw.decode("utf-8")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"the {role} is not UTF-8 text (byte {error.start})") from None
         if not text.removeprefix("\ufeff").strip():
             raise ValueError(f"the {role} is blank")
         texts[role] = text

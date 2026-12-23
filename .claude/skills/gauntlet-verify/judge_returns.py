@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -79,6 +80,13 @@ def inspect_pair(pair, *, reference=None, attempt=None, expected_property=None):
     if expected_property is not None:
         require(brief[0] == expected_property, "the comparison property differs from the one in the packets")
     return key, {"keySha256": key_hash, "packetSha256": packet_hashes}, brief
+
+
+def print_text(text):
+    # A Windows code page cannot hold every character in a comparison, and a
+    # reply redirected to a file is read back as UTF-8.
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(text)
 
 
 def write_json(path, data):
@@ -539,17 +547,16 @@ def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
     bounded = max_rounds is not None or max_tokens is not None
     history = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
     require(isinstance(history, list) and (history or bounded), "supply a list of rounds, empty only with a ceiling")
-    fields = {"snapshot", "critic", "craft"}
+    required = {"snapshot", "critic", "craft"}
     if max_tokens is not None:
-        fields.add("tokens")
+        required.add("tokens")
     seen = set()
     rounds = []
-    previous = None
-    stalled = None
     for number, row in enumerate(history, 1):
-        require(isinstance(row, dict) and set(row) == fields,
-                f"round {number}: supply " + ", ".join(sorted(fields)))
-        if max_tokens is not None:
+        # A measured cost may stay in the history when only rounds are capped.
+        require(isinstance(row, dict) and required <= set(row) <= required | {"tokens"},
+                f"round {number}: supply " + ", ".join(sorted(required)))
+        if "tokens" in row:
             require(type(row["tokens"]) is int and row["tokens"] > 0,
                     f"round {number}: supply a positive measured token count")
         name = row["snapshot"]
@@ -561,12 +568,24 @@ def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
             if field == "craft" and value is None:
                 continue  # No judge ran in this round.
             require(type(value) is int and value >= 0, f"round {number}: invalid {field} count")
-        total = row["critic"] + (row["craft"] or 0)
-        delta = None if previous is None else total - previous
-        if stalled is None and number >= 3 and delta >= 0 and rounds[-1]["delta"] >= 0:
-            stalled = number
-        rounds.append({**row, "total": total, "delta": delta})
+        rounds.append(dict(row))
+    # A missing verdict is not zero tells. A tell stays open until a later verdict drops
+    # it, and drafts before the first verdict are charged the tells that verdict found.
+    open_tells = next((row["craft"] for row in rounds if row["craft"] is not None), 0)
+    previous = judged = stalled = None
+    flat = 0
+    for number, row in enumerate(rounds, 1):
+        if row["craft"] is not None:
+            open_tells = row["craft"]
+        row["total"] = total = row["critic"] + open_tells
+        row["delta"] = None if previous is None else total - previous
         previous = total
+        if row["craft"] is not None:
+            # Only verdicts can stall the loop, and the first one is the baseline.
+            flat = flat + 1 if judged is not None and total >= judged else 0
+            if stalled is None and flat == 2:
+                stalled = number
+            judged = total
     # Keep later entries visible without letting them replace an eligible snapshot.
     result = {"rounds": rounds, "stalledAt": stalled}
     eligible = rounds[:stalled]
@@ -574,6 +593,13 @@ def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
         ceiling = check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost)
         result["ceiling"] = ceiling
         eligible = rounds[:ceiling["eligibleRounds"]]
+    # Judging the latest draft finishes its round, so a round ceiling allows it. It costs
+    # tokens, so a token ceiling does not.
+    out_of_tokens = (max_tokens is not None and result["ceiling"]["stopReason"] == "ceiling"
+                     and "tokens" in result["ceiling"].get("binding", ["tokens"]))
+    if len(eligible) == len(rounds) > 1 and not out_of_tokens and rounds[-1]["craft"] is None and (
+            rounds[-1]["delta"] >= 0 or rounds[-1]["critic"] == 0):
+        result["judgeDue"] = True
     best = min((row["total"] for row in eligible), default=None)
     result["bestSnapshots"] = [row["snapshot"] for row in eligible if row["total"] == best]
     return result
@@ -730,7 +756,7 @@ if __name__ == "__main__":
                     options[name] = values[0]
             print(json.dumps(trajectory(args.history, **options), indent=2))
         elif args.command == "view":
-            print(view(args.packet, args.form, expected))
+            print_text(view(args.packet, args.form, expected))
         elif args.command == "respond":
             require(len(args.pick) == len(args.notes) == 1, "supply --pick and --notes only once each")
             reply = respond(args.packet, args.form, args.pick[0], args.notes[0], expected)
@@ -738,7 +764,7 @@ if __name__ == "__main__":
                 require(len(args.out) == 1, "supply --out only once")
                 save_reply(args.out[0], reply)
             else:
-                print(json.dumps(reply, ensure_ascii=False, indent=2))
+                print_text(json.dumps(reply, ensure_ascii=False, indent=2))
         else:
             checks = {}
             if args.command in ("panel", "panel-check", "panel-handoff"):
@@ -783,15 +809,15 @@ if __name__ == "__main__":
                 require(args.compact <= 1, "supply --compact only once")
                 result = panel(args.judge, replies=args.reply, **checks)
                 if args.compact:
-                    print(json.dumps(compact_panel(result), ensure_ascii=False, separators=(",", ":")))
+                    print_text(json.dumps(compact_panel(result), ensure_ascii=False, separators=(",", ":")))
                 else:
-                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    print_text(json.dumps(result, ensure_ascii=False, indent=2))
             elif args.command == "session-id":
                 _, _, _, session_id = read_session(args.session, **checks)
                 print(session_id)
             elif args.command == "check":
                 print(json.dumps(check(args.session, args.replies, additions=args.add_reply, **checks), indent=2))
             else:
-                print(json.dumps(collect(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
+                print_text(json.dumps(collect(args.session, args.replies, **checks), ensure_ascii=False, indent=2))
     except (ValueError, OSError, ImportError) as error:
         parser.exit(1, f"judge returns: {error}\n")
