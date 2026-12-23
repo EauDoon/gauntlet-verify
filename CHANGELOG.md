@@ -2,9 +2,9 @@
 
 Dates are DD-MM-YYYY. Upstream dates are the upstream author's local time (UTC+10).
 
-## Unreleased
+## v1.2.0, 23-12-2026
 
-Changes on `main` since v1.1.0. The v1.1.0 `gauntlet-verify.zip` has none of them, including the helper scripts that `SKILL.md` now points to.
+Third release. It packages everything since v1.1.0: the helper scripts and setup work, and the review pass below. The attached `gauntlet-verify.zip` now holds the whole skill folder: `SKILL.md`, `helpers.md` and the three scripts. The v1.1.0 ZIP held `SKILL.md` alone.
 
 ### 23-12-2026, review pass
 

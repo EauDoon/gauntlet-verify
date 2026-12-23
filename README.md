@@ -106,7 +106,7 @@ Before reviewers start, the assistant records a limit in rounds or tokens. It te
 
 A fresh reviewer compares your work with the reference and names the gaps an edit could fix. Blind judges see the pair in both orders. They distinguish differences in craft, such as a confusing price comparison, from clues such as a familiar brand. Each round saves a version. If progress stalls or the budget runs out, you get the best version so far and the gaps still open.
 
-For two UTF-8 texts, use the Python helpers in the [source skill directory](.claude/skills/gauntlet-verify/). The [short guide](.claude/skills/gauntlet-verify/helpers.md) beside them covers the usual path. The options are below. The v1.1.0 release ZIP contains the skill instructions only. Run these commands from the source skill directory with Python 3.9 or later.
+For two UTF-8 texts, use the Python helpers in the [source skill directory](.claude/skills/gauntlet-verify/). The [short guide](.claude/skills/gauntlet-verify/helpers.md) beside them covers the usual path. The options are below. The release ZIP includes them from v1.2.0; earlier ZIPs hold the skill instructions only. Run these commands from the source skill directory with Python 3.9 or later.
 
 ```sh
 PROPERTY="Clarity of the first instruction"
