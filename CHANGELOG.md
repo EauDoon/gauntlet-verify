@@ -2,6 +2,38 @@
 
 Dates are DD-MM-YYYY. Upstream dates are the upstream author's local time (UTC+10).
 
+## Unreleased
+
+Changes on `main` since v1.1.0. The v1.1.0 `gauntlet-verify.zip` has none of them, including the helper scripts that `SKILL.md` now points to.
+
+### 23-12-2026, review pass
+
+Fixed
+
+- Stall rule. At light the judge runs only once the critic's findings stop dropping, and the old rule could count those same flat rounds as a stall and end the loop before any verdict, against eval case B19. Now only judged rounds count at light. `judge_returns.py trajectory` follows the same rule and adds `judgeDue` when the latest draft needs a judge.
+- Best snapshot. An unjudged draft counted as having no craft tells, so it could outrank a judged draft with fewer critic findings. A tell now stays open until a later verdict drops it.
+- Routing. "Verify the claims in my notes" did not load the skill on either model in the 04-11-2026 test, although the instructions cover it. The description now says so. [Before and after](audits/2026-12-23-trigger-rerun.md).
+- `judge_returns.py` printed comparisons and replies in the console's code page. On Windows that stopped on an arrow or saved a reply that `check` then refused. It now prints UTF-8.
+- Error messages name the claim map or the text that could not be read.
+- A history with token costs can be checked against a round ceiling alone.
+- The review atlas sent a failed judgment back to "Set reference". The reference stays fixed, so it now returns to the critic. The explainer page no longer says a parked snapshot ships.
+
+Added
+
+- `helpers.md`, a short guide beside the scripts. `SKILL.md` named only `judge_packets.py`, so an installed copy never mentioned the reply, trajectory or recheck scripts. A test runs every command in the guide.
+- A warning to paste a judge's text into its brief instead of giving it a path, because a subagent that can list the folder can open the answer key.
+- A CI job on Python 3.9, the oldest version the README promises.
+
+Removed
+
+- "If no shipped artifact is named, ask" from the description. Gate 1 already says it.
+
+### 07-12-2026 to 23-12-2026, helper scripts and setup
+
+- `judge_packets.py` and `judge_returns.py`: blind text pairs, two or three judge panels, reply checks that hide the picks, pinned sessions and inboxes, revision rounds, source recovery, and the round trajectory with its ceilings.
+- `recheck_claims.py`: every claim that rests on a corrected one, in checking order, with cycles, targets, verifier limits, and time estimates.
+- A setup prompt in the README Quick start.
+
 ## v1.1.0, 26-11-2026
 
 Second release. It packages everything since v1.0.0: the run log for both modes, the 03-11-2026 judge, loop, and verifier rules, the medium formation (04-11-2026 entry below), and this launch pass. The skill is attached as `gauntlet-verify.zip` for the Claude apps.
