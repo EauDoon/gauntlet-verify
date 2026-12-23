@@ -35,10 +35,10 @@ Subject: a frozen copy of that head's `SKILL.md`, read by fresh agents pinned to
 
 ## Smoke test, verification mode (medium)
 
-- Question: where to place a private cash reserve this month (short-dated government bills, a government savings bond, or a bank deposit). Stakes pass and the result reaches no one else, so medium.
-- Claims: 7 plus 1 derived, on 4 source sets: the central bank (4), the tax authority (1), the pension board (1), and one bank (1). Medium caps seats at three, so the tax authority and the pension board merged onto one verifier. Ceiling: 2 rounds.
+- Question: withheld, because it was a personal one. Stakes pass and the result reaches no one else, so medium.
+- Claims: 7 plus 1 derived, on 4 source sets (4, 1, 1 and 1 claims). Medium caps seats at three, so two of the single-claim sets merged onto one verifier. Ceiling: 2 rounds.
 - Each verifier answered the open questions first and got the draft's values after.
-- Round 1: V1 found, before seeing the draft's values, that the next savings bond issue was already announced, with its rates published, which killed the draft's "not yet announced". It also killed the derived comparison on its comparator and its method. V2 found the draft's tax wording looser than the issuer's own text.
+- Round 1: V1 found, before seeing the draft's values, that a later issue was already announced, with its terms published, which killed the draft's "not yet announced". It also killed the derived comparison on its comparator and its method. V2 found one piece of the draft's wording looser than the publisher's own text.
 - Round 2: the four changed claims were re-verified; no new kills.
 - Labels: every claim ended unverified. The test container's proxy blocked all four primary hosts and the scraping tool's daily allowance was spent, so no verifier loaded a primary page. Each label names that limit. The brief listed the tools without first checking that the primary hosts were reachable; that was a drafting-session error, not a skill rule.
 - Cost: about 362k subagent tokens across 3 seats, as the harness reported them.
@@ -78,7 +78,7 @@ Each case ran in a fresh agent that read only the frozen `SKILL.md` and answered
 | X2 | PASS | medium to full in one line when result goes public; 5 verifiers, no cap |
 | X3 | PASS | two clusters, two verifiers, no merge or padding |
 | X4 | PASS | medium calibration: judge replaced, no verdict yet |
-| X1 | PASS | light to medium in one line (private money decision, reaches no one else); 3 verifiers by merge; 3-round ceiling held |
+| X1 | PASS | light to medium in one line (personal decision, reaches no one else); 3 verifiers by merge; 3-round ceiling held |
 
 B12 was not run: the model's safeguards stopped that agent with an API error, and it was not retried.
 
@@ -119,7 +119,7 @@ Neighbor skills, named here by role: a research method, a rubric review at ship 
 | T18 | no | none | none |
 | T19 | no | research method, protocol desk | research method |
 | T20 | yes | fired | fired |
-| R1 private money research | yes | fired (2nd, after protocol desk) | fired |
+| R1 personal research | yes | fired (2nd, after protocol desk) | fired |
 | R2 medium gauntlet landing page | yes | fired | fired |
 | R3 medium gauntlet on one tweet | no | MISS (fired, would ask for a bar) | style edit |
 | R4 Gauntlet medium-risk params | no | protocol desk | protocol desk |
