@@ -316,6 +316,7 @@ class RecheckTest(unittest.TestCase):
                      '{"a": [], "a": ["b"]}', {"": [], "a": []}, []):
             self.run_plan(data, "a", code=1)
         self.assertIn("unknown changed claim", self.run_plan({"a": []}, "a", "missing", code=1))
+        self.assertIn("claims.json: Expecting", self.run_plan("{", "a", code=1))
 
     def test_compare_dependencies_without_counting_reordering_as_an_edit(self):
         old = self.root / "old.json"

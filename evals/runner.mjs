@@ -196,7 +196,13 @@ function containsPhrase(text, phrase) {
 
 // GitHub's setup-python provides `python`. A typical Ubuntu image provides
 // only `python3`. Either name is fine when it can import PyYAML.
+let resolvedPython;
 function resolvePython() {
+  resolvedPython ??= findPython();
+  return resolvedPython;
+}
+
+function findPython() {
   for (const bin of ["python3", "python"]) {
     const probe = spawnSync(bin, ["-c", "import yaml"], { encoding: "utf8" });
     if (probe.status === 0) return bin;

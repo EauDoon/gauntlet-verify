@@ -286,7 +286,11 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
 
 
 def read_map(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=claim_map)
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=claim_map)
+    except ValueError as error:
+        # One command can read five maps, so say which one to fix.
+        raise ValueError(f"{path}: {error}") from None
 
 
 if __name__ == "__main__":

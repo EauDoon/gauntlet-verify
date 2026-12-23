@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import runpy
 import shutil
 import subprocess
@@ -289,6 +290,7 @@ class JudgePacketTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
                 self.assertEqual(list(self.output.iterdir()), [])
+        self.assertIn("the attempt is not UTF-8 text", result.stderr)
 
     def returns(self, *args, code=0):
         result = subprocess.run([sys.executable, self.installed / "judge_returns.py", *args],
@@ -1344,6 +1346,89 @@ class JudgePacketTest(unittest.TestCase):
         self.assertEqual(result["ceiling"]["spent"], 6)
         self.assertEqual(result["bestSnapshots"], ["0", "1"])
 
+    def test_a_tell_stays_open_until_a_verdict_drops_it(self):
+        path = self.work / "history.json"
+
+        def evaluate(*counts, cap=None):
+            rows = [{"snapshot": f"v{n}", "critic": critic, "craft": craft}
+                    for n, (critic, craft) in enumerate(counts, 1)]
+            path.write_text(json.dumps(rows))
+            args = ("--max-rounds", str(cap)) if cap else ()
+            return json.loads(self.returns("trajectory", path, *args))
+
+        # The judge has not run in these. A flat critic calls for one. It is not a stall.
+        waiting = evaluate((4, None), (4, None), (5, None))
+        self.assertIsNone(waiting["stalledAt"])
+        self.assertTrue(waiting["judgeDue"])
+        self.assertTrue(evaluate((4, None), (0, None))["judgeDue"])
+        for counts in ([(4, None)], [(0, None)], [(4, None), (3, None)], [(4, None), (4, None), (2, None)]):
+            self.assertNotIn("judgeDue", evaluate(*counts))
+        # The ceiling stops spending, including on a verdict.
+        self.assertNotIn("judgeDue", evaluate((4, None), (4, None), cap=2))
+        self.assertEqual(evaluate((5, None), (3, None))["bestSnapshots"], ["v2"])
+
+        # The first verdict names tells that were there all along.
+        first = evaluate((4, None), (2, None), (2, None), (1, 3))
+        self.assertIsNone(first["stalledAt"])
+        self.assertEqual([row["delta"] for row in first["rounds"]], [None, -2, 0, -1])
+        self.assertEqual(first["bestSnapshots"], ["v4"])
+        self.assertEqual(evaluate((4, None), (2, None), (2, 3), (2, 3), (3, 2))["stalledAt"], 5)
+
+        # Between verdicts the critic can be flat while the judge's tells close.
+        for closing in ([(0, 3), (0, None), (0, 0)], [(1, 5), (1, None), (1, 3), (1, None), (1, 1)]):
+            result = evaluate(*closing)
+            self.assertIsNone(result["stalledAt"])
+            self.assertEqual(result["bestSnapshots"], [f"v{len(closing)}"])
+        # Skipping the judge neither closes its tells nor stalls the loop.
+        skipped = evaluate((5, None), (2, 3), (2, None), (2, None))
+        self.assertIsNone(skipped["stalledAt"])
+        self.assertTrue(skipped["judgeDue"])
+        self.assertEqual(skipped["rounds"][-1]["total"], 5)
+        # Two verdicts in a row without a drop stall it, with or without a round between them.
+        self.assertEqual(evaluate((2, 3), (1, None), (2, 3), (1, None), (2, 4))["stalledAt"], 5)
+
+        # A parked loop offers neither a draft nobody judged on a false zero,
+        # nor the draft the judge rejected once later work closed critic findings.
+        for counts, best in [([(5, None), (3, None), (3, 4), (1, 3)], "v4"),
+                             ([(5, None), (3, None), (3, 4), (2, None), (1, None)], "v5"),
+                             ([(8, 5), (6, None), (4, None), (2, None), (1, None)], "v5")]:
+            parked = evaluate(*counts, cap=len(counts))
+            self.assertEqual(parked["ceiling"]["stopReason"], "ceiling")
+            self.assertEqual(parked["bestSnapshots"], [best])
+
+    def test_measured_costs_can_stay_when_only_rounds_are_capped(self):
+        path = self.work / "history.json"
+        row = {"snapshot": "a", "critic": 1, "craft": 0, "tokens": 90}
+        path.write_text(json.dumps([row]))
+        result = json.loads(self.returns("trajectory", path, "--max-rounds", "2"))
+        self.assertEqual(result["rounds"][0]["tokens"], 90)
+        for bad in (dict(row, tokens=0), dict(row, cost=5)):
+            path.write_text(json.dumps([bad]))
+            self.returns("trajectory", path, "--max-rounds", "2", code=1)
+
+    def test_comparison_output_is_utf8_on_a_windows_code_page(self):
+        self.reference.write_text("Step 5 \u2192 6, \u201cquoted\u201d, caf\u00e9", encoding="utf-8")
+        pair = Path(self.run_helper().stdout.strip())
+        folder = Path(self.returns("start", pair).strip())
+        notes = self.work / "notes.md"
+        notes.write_text("The \u2192 in caf\u00e9", encoding="utf-8")
+        env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+
+        def run(*args):
+            result = subprocess.run([sys.executable, self.installed / "judge_returns.py", *args],
+                                    capture_output=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        replies = []
+        for i in (1, 2):
+            files = (pair / f"reader-{i}.json", folder / f"reply-{i}.json")
+            self.assertIn("\u2192 6, \u201cquoted\u201d", run("view", *files).decode("utf-8"))
+            replies.append(self.work / f"answer-{i}.json")
+            replies[-1].write_bytes(run("respond", *files, "--pick", "A", "--notes", notes))
+        report = json.loads(run("collect", folder, *replies).decode("utf-8"))
+        self.assertEqual(report["reads"][0]["observations"], "The \u2192 in caf\u00e9")
+
     def test_round_trajectory_keeps_ties_and_stops_after_two_non_improvements(self):
         path = self.work / "history.json"
         rows = [{"snapshot": name, "critic": critic, "craft": craft}
@@ -1355,7 +1440,7 @@ class JudgePacketTest(unittest.TestCase):
             return json.loads(self.returns("trajectory", path))
 
         result = evaluate(rows)
-        self.assertEqual([row["delta"] for row in result["rounds"]], [None, -3, 0, 2, -4])
+        self.assertEqual([row["delta"] for row in result["rounds"]], [None, -4, 0, 2, -4])
         self.assertEqual(result["bestSnapshots"], ["b", "c"])
         self.assertEqual(result["stalledAt"], 4)
         self.assertIsNone(evaluate(rows[:3])["stalledAt"])
