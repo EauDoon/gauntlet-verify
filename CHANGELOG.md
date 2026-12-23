@@ -11,7 +11,7 @@ Changes on `main` since v1.1.0. The v1.1.0 `gauntlet-verify.zip` has none of the
 Fixed
 
 - Stall rule. At light the judge runs only once the critic's findings stop dropping, and the old rule could count those same flat rounds as a stall and end the loop before any verdict, against eval case B19. Now only judged rounds count at light. `judge_returns.py trajectory` follows the same rule and adds `judgeDue` when the latest draft needs a judge.
-- Best snapshot. An unjudged draft counted as having no craft tells, so it could outrank a judged draft with fewer critic findings. A tell now stays open until a later verdict drops it.
+- Best snapshot. An unjudged draft counted as having no craft tells, so it could outrank a judged draft with fewer critic findings. A tell now counts as open until a later verdict drops it.
 - Routing. "Verify the claims in my notes" did not load the skill on either model in the 04-11-2026 test, although the instructions cover it. The description now says so. [Before and after](audits/2026-12-23-trigger-rerun.md).
 - `judge_returns.py` printed comparisons and replies in the console's code page. On Windows that stopped on an arrow or saved a reply that `check` then refused. It now prints UTF-8.
 - Error messages name the claim map or the text that could not be read.
@@ -20,7 +20,7 @@ Fixed
 
 Added
 
-- `helpers.md`, a short guide beside the scripts. `SKILL.md` named only `judge_packets.py`, so an installed copy never mentioned the reply, trajectory or recheck scripts. A test runs every command in the guide.
+- `helpers.md`, a short guide beside the scripts. `SKILL.md` named only `judge_packets.py`, so an installed copy never mentioned the reply, trajectory or recheck scripts. A test runs its command blocks.
 - A warning to paste a judge's text into its brief instead of giving it a path, because a subagent that can list the folder can open the answer key.
 - A CI job on Python 3.9, the oldest version the README promises.
 

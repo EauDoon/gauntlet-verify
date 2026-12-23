@@ -16,10 +16,16 @@ They do not tag tells, decide Done, or label claims. The seats and the drafting 
 ```sh
 PAIR=$(python3 judge_packets.py --reference "$WORK/reference.md" --attempt "$WORK/draft.md" --property "Clarity of the first step" --out-parent "$WORK")
 RETURNS=$(python3 judge_returns.py start "$PAIR")
+echo "$PAIR"; echo "$RETURNS"
+```
+
+Keep the two printed paths. If your shell forgets variables between calls, set `PAIR` and `RETURNS` again before each block below.
+
+```sh
 python3 judge_returns.py view "$PAIR/reader-1.json" "$RETURNS/reply-1.json"
 ```
 
-Paste what `view` prints into the brief of a fresh context. Do the same with `reader-2.json` and `reply-2.json` for a second fresh context. A judge is one seat read twice, and neither context may see the other. Give a seat the text, never a path: `$PAIR/operator-key.json` says which text is the attempt, and a seat that can list your folders can open it.
+Paste what `view` prints into the brief of a fresh context. Do the same with `reader-2.json` and `reply-2.json` for a second fresh context. A judge is one seat read twice, and neither context may see the other. Give a seat the text, never a path: `operator-key.json` says which text is the attempt, and a seat that can list your folders can open it.
 
 Save each answer's reasoning to a notes file in `$RETURNS`, then record it with the pick, `A`, `B` or `unsure`.
 
@@ -31,7 +37,34 @@ python3 judge_returns.py collect "$RETURNS" "$RETURNS/answer-1.json" "$RETURNS/a
 
 The next round has a new draft, so start again from the first command.
 
-For a panel, add `--judges 2` or `--judges 3` to `judge_packets.py`. Each `readers/judge-N/reader-M` folder it writes is one fresh context, so two judges need four. Collect with `judge_returns.py panel --panel-dir`.
+## A panel of two or three judges
+
+One command prepares every judge, so skip `start`.
+
+```sh
+PANEL=$(python3 judge_packets.py --reference "$WORK/reference.md" --attempt "$WORK/draft.md" --property "Clarity of the first step" --out-parent "$WORK" --judges 2)
+echo "$PANEL"
+```
+
+Each `$PANEL/readers/judge-N/reader-M` folder is one fresh context, so two judges need four. For each one, set `N` and `M`, paste what `view` prints into its brief, and record the answer.
+
+```sh
+SEAT="$PANEL/readers/judge-$N/reader-$M"
+python3 judge_returns.py view "$SEAT/reader-$M.json" "$SEAT/reply-$M.json"
+```
+
+```sh
+SEAT="$PANEL/readers/judge-$N/reader-$M"
+python3 judge_returns.py respond "$SEAT/reader-$M.json" "$SEAT/reply-$M.json" --pick A --notes "$PANEL/operator/notes-$N-$M.md" --out "$PANEL/operator/answer-$N-$M.json"
+```
+
+When all have answered, pass every answer. A third judge adds two more.
+
+```sh
+python3 judge_returns.py panel --panel-dir "$PANEL" \
+  --reply "$PANEL/operator/answer-1-1.json" --reply "$PANEL/operator/answer-1-2.json" \
+  --reply "$PANEL/operator/answer-2-1.json" --reply "$PANEL/operator/answer-2-2.json"
+```
 
 ## Stall, ceiling, and best snapshot
 
@@ -50,7 +83,7 @@ Keep one row per round in `rounds.json`. Use `null` for `craft` when no judge ra
 python3 judge_returns.py trajectory "$WORK/rounds.json" --max-rounds 5
 ```
 
-`stalledAt` is the round where the loop is finished; only judged rounds count toward it. `judgeDue` appears when the latest round is unjudged and the critic's findings have stopped dropping: seat the judge on that draft and put its craft tells in place of the `null`. `bestSnapshots` is the candidate at a stall or the ceiling. A tell stays open until a later verdict drops it, so an unjudged draft keeps the last verdict's tells. On Done, the judged snapshot is the candidate instead.
+`stalledAt` is the round where the loop is finished; only judged rounds count toward it. `judgeDue` is for light, where the judge waits for the critic. It appears when the latest round is unjudged and the critic's findings have stopped dropping. Seat the judge on that draft, a round ceiling included, and put its craft tells in place of the `null`. It stays silent once a token ceiling stops the loop. `bestSnapshots` is the candidate at a stall or the ceiling. A tell counts as open until a later verdict drops it, so an unjudged draft keeps the last verdict's tells, and drafts before the first verdict get that verdict's. On Done, the judged snapshot is the candidate instead.
 
 ## Claims to re-verify after a correction
 

@@ -392,7 +392,7 @@ Run `python3 judge_returns.py trajectory rounds.json`. Each `total` adds open cr
 
 A loop stalls after two verdicts in a row with no drop, each compared with the verdict before it. An unjudged round cannot stall it. Here that happens at round 4, so `stalledAt` is 4. Snapshots two and three tie for fewest issues. Both appear in `bestSnapshots` for a parked review. Any rows after the first stall stay visible but are excluded from that choice.
 
-If the loop is still running and the latest round is unjudged, `judgeDue` appears once critic findings hold, rise or reach zero. Seat the judge on that draft and replace the `null` in its row with the number of craft tells it names.
+At light the judge waits for the critic. If the latest round is unjudged, `judgeDue` appears when critic findings hold or rise, or reach zero after round one. It can appear at a round ceiling, because a verdict on the latest draft finishes that round. It does not appear once a token ceiling stops the loop. Medium and full owe a verdict every round. Seat the judge on that draft and replace the `null` in its row with the number of craft tells it names.
 
 The helper cannot infer craft tells or a Done verdict from picks. On Done use the judged snapshot. Keep the original ceiling and other stopping rules in force.
 
