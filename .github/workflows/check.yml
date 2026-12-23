@@ -26,7 +26,8 @@ jobs:
 
   helpers:
     # The README promises the helper scripts run on Python 3.9 or later.
-    runs-on: ubuntu-latest
+    # setup-python has no 3.9 build for the newer image behind ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
