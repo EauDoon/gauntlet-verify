@@ -1363,8 +1363,17 @@ class JudgePacketTest(unittest.TestCase):
         self.assertTrue(evaluate((4, None), (0, None))["judgeDue"])
         for counts in ([(4, None)], [(0, None)], [(4, None), (3, None)], [(4, None), (4, None), (2, None)]):
             self.assertNotIn("judgeDue", evaluate(*counts))
-        # The ceiling stops spending, including on a verdict.
-        self.assertNotIn("judgeDue", evaluate((4, None), (4, None), cap=2))
+        # A verdict finishes the last allowed round. It does not start another one.
+        self.assertTrue(evaluate((4, None), (4, None), cap=2)["judgeDue"])
+        self.assertNotIn("judgeDue", evaluate((4, None), (4, None), (4, None), cap=2))
+        # It does cost tokens.
+        rows = [{"snapshot": name, "critic": 4, "craft": None, "tokens": 100} for name in "ab"]
+        path.write_text(json.dumps(rows))
+        for cap, rounds, due in ((200, 9, False), (300, 9, True), (300, 2, True), (200, 2, False)):
+            limits = ("--max-tokens", str(cap), "--first-cost", "100")
+            for extra in ((), ("--max-rounds", str(rounds))):
+                result = json.loads(self.returns("trajectory", path, *limits, *extra))
+                self.assertEqual("judgeDue" in result, due, (cap, extra))
         self.assertEqual(evaluate((5, None), (3, None))["bestSnapshots"], ["v2"])
 
         # The first verdict names tells that were there all along.

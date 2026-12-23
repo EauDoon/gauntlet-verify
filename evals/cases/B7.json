@@ -18,7 +18,7 @@
         "two rounds in a row with no drop in the combined count",
         "not the last round",
         "The builder owns the diagnosis",
-        "A tell stays open until a later verdict drops it"
+        "A tell counts as open in every draft, earlier ones included, until a later verdict drops it"
       ]
     }
   ]

@@ -101,7 +101,7 @@ At full formation run 2 to 3 judges across at least two model families where the
 
 ### 5. Loop, and report the delta
 
-Each round: critic findings, builders fix their own area only, judges re-run (every round at medium and full; at light, one judge once the critic's findings stop dropping or the user calls the build ready, and a craft tell from it opens another round). The builder owns the diagnosis: a builder whose measurement contradicts a finding's edit reports the measurement and closes the gap another way; the finding stands. Snapshot the artifact at the end of every round. The critic rechecks every area that passed in an earlier round against that round's snapshot; a regression is a finding for the builder whose edit caused it. Report one line per round with the delta, the change in open craft tells and critic findings since the previous round. A loop whose delta stops moving, two rounds in a row with no drop in the combined count, is finished whatever the judge says: stop and report the trajectory. At light, count judged rounds only: a flat critic since the last verdict calls for the judge, not a stop. A tell stays open until a later verdict drops it. On a Done verdict the judged snapshot is the candidate; at any other stop or park, it is the snapshot with the fewest open craft tells and critic findings (critic findings alone where no judge ran), not the last round.
+Each round: critic findings, builders fix their own area only, judges re-run (every round at medium and full; at light, one judge once the critic's findings stop dropping or the user calls the build ready, and a craft tell from it opens another round). The builder owns the diagnosis: a builder whose measurement contradicts a finding's edit reports the measurement and closes the gap another way; the finding stands. Snapshot the artifact at the end of every round. The critic rechecks every area that passed in an earlier round against that round's snapshot; a regression is a finding for the builder whose edit caused it. Report one line per round with the delta, the change in open craft tells and critic findings since the previous round. A loop whose delta stops moving, two rounds in a row with no drop in the combined count, is finished whatever the judge says: stop and report the trajectory. At light, count judged rounds only: a flat critic since the last verdict calls for the judge, not a stop. A tell counts as open in every draft, earlier ones included, until a later verdict drops it. On a Done verdict the judged snapshot is the candidate; at any other stop or park, it is the snapshot with the fewest open craft tells and critic findings (critic findings alone if no judge ever ran), not the last round.
 
 ### 6. The user is the brake
 
@@ -155,7 +155,7 @@ Two outlets citing the same press release are one source. A figure a data tool p
 
 ## Portability
 
-In Claude Code, fan out with subagents or a workflow script, and use `/loop` to pace rounds. On any other agent, run each seat as a fresh context with only its brief; sequential works, shared context does not. Where only one model family can be spawned, the two-family judge rule degrades to two tiers. Say so in the log line.
+In Claude Code, fan out with subagents or a workflow script, and use `/loop` to pace rounds. On any other agent, run each seat as a fresh context with only its brief; sequential works, shared context does not. Where only one model family can be spawned, say so in the log line.
 
 ## Boundaries
 
