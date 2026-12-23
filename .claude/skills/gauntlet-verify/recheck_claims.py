@@ -305,6 +305,9 @@ if __name__ == "__main__":
     parser.add_argument("--minutes", action="append", type=Path, metavar="MAP",
                         help="also estimate start and finish minutes without stage barriers, "
                              "using --workers and a JSON map of all claim IDs to positive whole minutes")
+    parser.add_argument("--deadline", type=int, action="append", metavar="MINUTES",
+                        help="compare staffing from one to --workers (up to 32) against a positive "
+                             "deadline with --stages and --minutes")
     parser.add_argument("--duration-first", action="store_true",
                         help="with --minutes, try the longest remaining path in minutes first. "
                              "Change only the timeline and only if it finishes earlier. "
@@ -331,12 +334,29 @@ if __name__ == "__main__":
         if args.compare_text and len(args.compare_text) != 1:
             parser.error("supply --compare-text once")
         prior = args.previous[0] if args.previous else None
-        result = plan(read_map(args.claims), args.changed, stages=args.stages, previous=prior,
-                      diagnostic=args.diagnose, targets=args.target,
-                      workers=args.workers[0] if args.workers else None, explain=args.explain,
-                      critical_first=args.critical_first,
-                      compare_text=args.compare_text[0] if args.compare_text else None,
-                      minutes=args.minutes[0] if args.minutes else None, duration_first=args.duration_first)
+        if args.deadline and (len(args.deadline) != 1 or args.deadline[0] <= 0 or not args.stages
+                              or args.diagnose or not args.minutes or not args.workers
+                              or not 1 <= args.workers[0] <= 32):
+            parser.error("use one positive --deadline with --minutes, --stages and 1 to 32 workers")
+        claims = read_map(args.claims)
+        def estimate(count):
+            return plan(claims, args.changed, stages=args.stages, previous=prior,
+                        diagnostic=args.diagnose, targets=args.target, workers=count, explain=args.explain,
+                        critical_first=args.critical_first,
+                        compare_text=args.compare_text[0] if args.compare_text else None,
+                        minutes=args.minutes[0] if args.minutes else None, duration_first=args.duration_first)
+
+        workers = args.workers[0] if args.workers else None
+        result = estimate(workers)
+        if args.deadline:
+            deadline = args.deadline[0]
+            finishes = []
+            for count in range(1, workers + 1):
+                run = result if count == workers else estimate(count)
+                finishes.append(max((row["finish"] for row in run["timeline"]), default=0))
+            first = next((n for n, finish in enumerate(finishes, 1) if finish <= deadline), None)
+            result["staffing"] = {"deadlineMinutes": deadline, "finishMinutesByWorkerCount": finishes,
+                                  "firstCountMeetingDeadline": first}
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)

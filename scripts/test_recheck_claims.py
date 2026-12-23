@@ -31,6 +31,22 @@ class RecheckTest(unittest.TestCase):
             return result.stderr
         return json.loads(result.stdout)["stages" if stages else "recheck"]
 
+    def test_deadline_compares_staffing_and_leaves_selected_timeline_intact(self):
+        claims, minutes = self.root / "claims.json", self.root / "minutes.json"
+        claims.write_text(json.dumps({"a": [], "b": [], "c": ["a", "b"]}))
+        minutes.write_text(json.dumps({"a": 5, "b": 3, "c": 2}))
+        args = [sys.executable, self.script, claims, "--changed", "a", "--changed", "b",
+                "--stages", "--minutes", minutes, "--duration-first", "--workers", "3"]
+        ordinary = json.loads(subprocess.check_output(args))
+        for deadline, first in [(10, 1), (7, 2), (6, None)]:
+            report = json.loads(subprocess.check_output([*args, "--deadline", str(deadline)]))
+            self.assertEqual(report.pop("staffing"), {"deadlineMinutes": deadline,
+                "finishMinutesByWorkerCount": [10, 7, 7], "firstCountMeetingDeadline": first})
+            self.assertEqual(report, ordinary)
+        for extra in [["0"], ["5", "--deadline", "10"]]:
+            self.assertNotEqual(subprocess.run([*args, "--deadline", *extra], capture_output=True).returncode, 0)
+        self.assertNotEqual(subprocess.run([*args[:-1], "33", "--deadline", "8"], capture_output=True).returncode, 0)
+
     def test_duration_first_keeps_only_a_faster_timeline(self):
         claims = self.root / "claims.json"
         times = self.root / "durations.json"

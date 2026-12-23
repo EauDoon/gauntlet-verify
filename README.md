@@ -447,6 +447,8 @@ Here the `recheck` list contains `units`, `revenue`, `margin` and `headline`. Ad
 
 To assign work in dependency order, add `--stages`. With both `--changed units` and `--changed cost`, the first stage contains `units` and `cost`. Then check `revenue`, then `margin`, then `headline`. Claims within one stage can be checked together. Each stage waits for every affected input, even when the conclusion itself was marked changed. A circular dependency among affected claims stops scheduling and lists the blocked claims. Omit `--stages` for the original impact list and reasons.
 
+To compare team sizes, add `--stages --workers 3 --minutes minutes.json --deadline 14` to a recheck. Supply a positive whole number of minutes for each claim ID. The staffing report lists the estimated finish for one, two and three verifiers in order. The first count meeting the deadline is an estimate for these schedules and is `null` if all of them miss. The main timeline still uses the requested team size. Comparisons support up to 32 verifiers.
+
 If scheduling stops, run `python3 recheck_claims.py claims.json --changed units --diagnose`. You can assign the work in `runnableStages` while tracing the blocked claims. Each group in `cycles` contains claims that depend on each other, including a single claim that cites itself. The `waiting` list contains downstream conclusions outside those groups. For example, if revenue also depends on margin, revenue and margin form a group and the headline waits for them.
 
 Diagnosis prints a report and exits 2 when work remains blocked. Review the circular inputs against the original evidence, then rerun with `--stages` for a complete schedule. With no affected cycle, diagnosis exits 0. Both modes accept `--previous`.
