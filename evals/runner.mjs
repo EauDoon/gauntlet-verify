@@ -3,7 +3,7 @@
 // Each case describes a scenario and the SKILL.md phrases it requires.
 // Exit 0 if every case passes, non-zero otherwise.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -327,8 +327,9 @@ function truncate(s, n) {
 
 function isDirectRun() {
   const entry = process.argv[1];
-  if (!entry) return false;
-  return resolve(entry) === fileURLToPath(import.meta.url);
+  // Compare real paths, or a run through a symlinked checkout checks nothing and exits 0.
+  if (!entry || !existsSync(entry)) return false;
+  return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
 }
 
 export {

@@ -23,6 +23,10 @@ Added
 - Eval cases B27 to B29 and 14 sentence checks for the new rules. B9, B15, B19, B21 and B25 follow the new wording.
 - `recheck_claims.py`: `--changed-file` reads a list of corrected IDs, `--scoped-minutes` needs estimates only for the work in the plan, `--target-times` shows when each target can be checked, and `--explain-deadline` says why a plan misses its deadline. The v1.2.0 ZIP does not have these four options.
 
+Fixed
+
+- `evals/runner.mjs` printed nothing and exited 0 when it was started through a symlinked checkout, so no case was checked. It now runs them.
+
 ## v1.2.0, 23-12-2026
 
 Third release. It packages everything since v1.1.0: the helper scripts and setup work, and the review pass below. The attached `gauntlet-verify.zip` now holds the whole skill folder: `SKILL.md`, `helpers.md` and the three scripts. The v1.1.0 ZIP held `SKILL.md` alone.
