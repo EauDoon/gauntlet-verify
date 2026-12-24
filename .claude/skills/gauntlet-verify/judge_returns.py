@@ -593,11 +593,12 @@ def trajectory(path, *, max_rounds=None, max_tokens=None, first_cost=None):
         ceiling = check_ceiling(rounds, stalled, max_rounds, max_tokens, first_cost)
         result["ceiling"] = ceiling
         eligible = rounds[:ceiling["eligibleRounds"]]
-    # Judging the latest draft finishes its round, so a round ceiling allows it. It costs
-    # tokens, so a token ceiling does not.
+    # Light seats one judge, once the critic's findings stop dropping, so only a loop with
+    # no verdict yet can owe one. Judging the latest draft finishes its round, so a round
+    # ceiling allows it. It costs tokens, so a token ceiling does not.
     out_of_tokens = (max_tokens is not None and result["ceiling"]["stopReason"] == "ceiling"
                      and "tokens" in result["ceiling"].get("binding", ["tokens"]))
-    if len(eligible) == len(rounds) > 1 and not out_of_tokens and rounds[-1]["craft"] is None and (
+    if judged is None and len(eligible) == len(rounds) > 1 and not out_of_tokens and (
             rounds[-1]["delta"] >= 0 or rounds[-1]["critic"] == 0):
         result["judgeDue"] = True
     best = min((row["total"] for row in eligible), default=None)

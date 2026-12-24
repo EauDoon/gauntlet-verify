@@ -5,13 +5,13 @@ description: "Build-to-a-bar loop and isolated verifier formation. Use WHENEVER 
 
 # Gauntlet Verify
 
-The Gauntlet Loop for work that cannot afford to be mediocre or wrong, in two modes. Reference mode drives an unfinished build toward a specific shipped artifact whose bar cannot be written down. Verification mode fields isolated verifiers over heavy research whose facts must be correct without fail. This skill owns the formations and the loop, not the domain (see Boundaries). Where a neighbor skill is not installed, do its job inline and say so.
+The Gauntlet Loop for work that cannot afford to be mediocre or wrong, in two modes. Reference mode drives an unfinished build toward a specific shipped artifact whose bar cannot be written down. Verification mode fields isolated verifiers over heavy research whose facts must be correct without fail. Where a neighbor skill is not installed, do its job inline and say so.
 
 A **seat** is one isolated agent role: builder, critic, judge, or verifier. A **formation** is how many seats a job gets. A **ceiling** is the budget in rounds or tokens, written down before any isolated seat is spawned. A **tell** is what gave the attempt away to a judge.
 
 ## Why a reference beats a rubric
 
-A rubric is a lossy compression of a reference: it holds where criteria are mechanical (contracts, memos, backtests) and collapses into "make it polished" where the quality is experiential. So do not write the criteria: name a shipped artifact that clears the bar, and make the pass condition comparative, a judge who never saw the build naming nothing but identity tells (step 4).
+A rubric holds where criteria are mechanical (contracts, memos, backtests) and collapses into "make it polished" where the quality is experiential. So name a shipped artifact that clears the bar, and make the pass condition comparative: a judge who never saw the build names nothing but identity tells (step 4).
 
 ## The gates, one per mode
 
@@ -20,7 +20,7 @@ Reference mode runs only when all four hold.
 1. **A named reference exists and is out of reach.** A specific shipped artifact, inspectable, not a category and not a style name, and the build does not match it today. "Linear's settings page" passes. "Good design" does not. Neither does a house aesthetic, a visual style a design skill already encodes. It becomes one only when a particular shipped page is named and the build misses it. If a build triggers this skill and no reference is named, ask for one.
 2. **The bar is not statable in advance.** If you can write three quotable criteria for the finished artifact, build against those criteria and check them with a rubric review; this loop does not apply.
 3. **The build is unfinished.** Once the artifact is done, the check that applies is the rubric review at ship.
-4. **You will actually keep pressing.** Starting the loop and accepting round one is worse than not starting, because you paid fan-out prices for a single draft.
+4. **You will actually keep pressing.** Accepting round one pays fan-out prices for a single draft.
 
 Verification mode fires unprompted when both hold.
 
@@ -33,25 +33,23 @@ Anti-triggers, both modes: chat answers, quick lookups, one-shot drafts, work wh
 
 ## Formations
 
-Light is the default; spend follows consequence, not effort.
+Light is the default.
 
 | Formation | Seats | When | Cost anchor |
 |---|---|---|---|
-| Light | Reference: the drafting session, one isolated critic, and one judge once the critic's findings stop dropping. Verification: one isolated verifier for all claims | Default, whenever the stakes test fails, whatever the area count | 100k to 150k tokens, estimated; not a spending cap |
-| Medium | Reference: the drafting session, one isolated critic, and one calibrated judge every round. Verification: one isolated verifier per claim cluster, at most three, merging the smallest clusters | Stakes test passes and the result reaches no one else: a decision only the user acts on. Or the user says medium | Unmeasured; write the ceiling in rounds until logged |
-| Full | Reference: one builder per area, one isolated critic, and a panel of 2 to 3 judges. Verification: one isolated verifier per claim cluster | Stakes test passes and the result reaches other people: a public statement, or anything sent to a board, investor, client, or counterparty. Or the user says full gauntlet | About 325k subagent tokens per round, measured once in reference mode before judges ran in both orders; verification mode unmeasured |
+| Light | Reference: the drafting session, one isolated critic, and one judge once the critic's findings stop dropping. Verification: one isolated verifier for all claims | Default, whenever the stakes test fails, whatever the area count | About 370k tokens measured in reference mode, mostly four contexts starting up; not a spending cap |
+| Medium | Reference: the drafting session, one isolated critic, and one calibrated judge every round. Verification: one isolated verifier per five claims, at most three, merging the smallest clusters | Stakes test passes and the result reaches no one else: a decision only the user acts on. Or the user says medium | Unmeasured; write the ceiling in rounds until logged |
+| Full | Reference: one builder per area, one isolated critic, and a panel of 2 to 3 judges. Verification: one isolated verifier per five claims, whole clusters kept together | Stakes test passes and the result reaches other people: a public statement, or anything sent to a board, investor, client, or counterparty. Or the user says full gauntlet | About 325k subagent tokens per round, measured once in reference mode before judges ran in both orders; verification about 290k for ten claims on two verifiers |
 
-Verification mode does not seat a critic or judges.
+Verification mode does not seat a critic or judges. Starting a seat costs more than checking a few claims, so merge small clusters before adding one.
 
-Escalation is automatic on the stakes test and on who the result reaches, and overridden in either direction by the user's word. A loop may drop to light for a cleanup round; it never climbs silently, it names the escalation and the reason in one line. Unattended, escalation follows the same rule and the written ceiling stays the brake.
+Escalation is automatic on the stakes test and on who the result reaches, and overridden in either direction by the user's word. A loop may drop to light for a cleanup round; it never climbs silently, it names the escalation and the reason in one line.
 
 ## Protocol, reference mode
 
 ### 1. Name the reference before building
 
-In writing, before a line is generated.
-
-Capture five things: the reference, the single property being matched (not all of them), how a judge will see it, the formation and why, and the ceiling that step 6 will hold. A reference nobody can show the critic is a reference the critic will invent.
+In writing, before a line is generated, capture the reference, the single property being matched (not all of them), how a judge will see it, the formation and why, and the step 6 ceiling.
 
 | Reference is | Show the critic |
 |---|---|
@@ -61,11 +59,9 @@ Capture five things: the reference, the single property being matched (not all o
 | A product the critic cannot run | A written spec of the one property, plus any capture that exists |
 | The user's own past best | The artifact itself, by path |
 
-The last row is the strongest: inspectable, on-voice, and provably achievable.
-
 ### 2. Decompose, then fan out
 
-Split the build into areas that fail independently: structure, visual system, motion, copy, data correctness, edge cases. One builder per area at full formation, in parallel; the drafting session plus one critic at light and medium. Areas, not slices of the same area, or the builders converge and the fan-out buys nothing. Concerns that share one system, where an edit to one changes how the other reads (lighting and materials, type scale and spacing), are one area with one owner; if two builders would edit the same system, merge their areas or run them in sequence.
+Split the build into areas that fail independently: structure, visual system, motion, copy, data correctness, edge cases. One builder per area at full formation, in parallel; the drafting session plus one critic at light and medium. Areas, not slices of the same area. Concerns that share one system, where an edit to one changes how the other reads (lighting and materials, type scale and spacing), are one area with one owner; if two builders would edit the same system, merge their areas or run them in sequence.
 
 Name the assembler before the fan-out. The orchestrating session splices the areas into one artifact against a slot contract agreed up front: the list of sections each builder fills. Assembly is mechanical; an unfilled slot, an orphaned block, or an edit the assembler is tempted to make is a finding for that area's builder, never something the assembler quietly patches. A finding that spans two areas is split by the assembler into one edit per owning builder.
 
@@ -73,7 +69,7 @@ At full formation, builders run on a workhorse seat, a cheaper and faster model.
 
 ### 3. Critic that never saw the build
 
-A separate context, given the artifact, the reference, the slot contract's area names, and from round two the earlier snapshots, and nothing about how the artifact was made. A critic in the builder's context inherits the builder's satisfaction. Where the artifact runs, the critic runs it; a verified finding outranks a read one. Freeze the artifact while the critic and the judges read it: a verdict on an artifact that changed under the reader cannot be attributed to a version.
+A separate context, given the artifact, the reference, the slot contract's area names, and from round two the earlier snapshots, and nothing about how the artifact was made. A critic in the builder's context inherits the builder's satisfaction. Where the artifact runs, the critic runs it; a verified finding outranks a read one. Where a seat can be messaged again, keep one critic for the whole loop and send it only what changed. Freeze the artifact while the critic and the judges read it.
 
 The critic's instructions, verbatim:
 
@@ -101,11 +97,15 @@ At full formation run 2 to 3 judges across at least two model families where the
 
 ### 5. Loop, and report the delta
 
-Each round: critic findings, builders fix their own area only, judges re-run (every round at medium and full; at light, one judge once the critic's findings stop dropping or the user calls the build ready, and a craft tell from it opens another round). The builder owns the diagnosis: a builder whose measurement contradicts a finding's edit reports the measurement and closes the gap another way; the finding stands. Snapshot the artifact at the end of every round. The critic rechecks every area that passed in an earlier round against that round's snapshot; a regression is a finding for the builder whose edit caused it. Report one line per round with the delta, the change in open craft tells and critic findings since the previous round. A loop whose delta stops moving, two rounds in a row with no drop in the combined count, is finished whatever the judge says: stop and report the trajectory. At light, count judged rounds only: a flat critic since the last verdict calls for the judge, not a stop. A tell counts as open in every draft, earlier ones included, until a later verdict drops it. On a Done verdict the judged snapshot is the candidate; at any other stop or park, it is the snapshot with the fewest open craft tells and critic findings (critic findings alone if no judge ever ran), not the last round.
+Each round: critic findings, builders fix their own area only, judges re-run (every round at medium and full; at light, one judge once the critic's findings stop dropping or the user calls the build ready, and a craft tell from it opens another round).
+
+At light that round is the last: fix the craft tells, have the critic recheck what changed, apply its edits, stop, and report that no judge saw the last fixes. Seat the light judge again only when the user asks for a new verdict: one with no fix after it changes nothing in the build.
+
+The builder owns the diagnosis: a builder whose measurement contradicts a finding's edit reports the measurement and closes the gap another way; the finding stands. Snapshot the artifact at the end of every round. The critic rechecks every area that passed in an earlier round against that round's snapshot; a regression is a finding for the builder whose edit caused it. Report one line per round with the delta, the change in open craft tells and critic findings since the previous round. A loop whose delta stops moving, two rounds in a row with no drop in the combined count, is finished whatever the judge says: stop and report the trajectory. At light, count judged rounds only: a flat critic before the verdict calls for the judge, not a stop. A tell counts as open in every draft, earlier ones included, until a later verdict drops it. On a Done verdict the judged snapshot is the candidate; at any other stop or park, it is the snapshot with the fewest open craft tells and critic findings (critic findings alone if no judge ever ran), not the last round.
 
 ### 6. The user is the brake
 
-There is no round cap. The loop stops on the user's call, on judges that stop spotting the attempt by craft, on a delta that stops moving, or on the ceiling written at step 1. A round that would breach the ceiling mid-flight does not start: it would when spend so far plus the last round's measured cost, or the cost anchor before round one, passes the ceiling. Where token spend cannot be read, write the ceiling in rounds. Unattended, meaning the user said not to check in or the run is scheduled, the ceiling is the brake: the loop runs to it or to a stop condition, parks with the round-by-round trajectory as the report, and ships nothing on its own. Resuming past the ceiling is the user's call, made on the trajectory, and a new ceiling is written before the next round.
+The loop stops on the user's call, on judges that stop spotting the attempt by craft, on a delta that stops moving, or on the ceiling written at step 1. A round that would breach the ceiling mid-flight does not start: it would when spend so far plus the last round's measured cost, or the cost anchor before round one, passes the ceiling. Where token spend cannot be read, write the ceiling in rounds. Unattended, meaning the user said not to check in or the run is scheduled, the ceiling is the brake: the loop runs to it or to a stop condition, parks with the round-by-round trajectory as the report, and ships nothing on its own. Resuming past the ceiling is the user's call, made on the trajectory, and a new ceiling is written before the next round.
 
 ### 7. Log the run
 
@@ -123,24 +123,24 @@ Once three runs of one formation and mode are logged, use their numbers in place
 
 ## Protocol, verification mode
 
-The research method scopes, searches, and grades sources in the drafting context; this skill seats the adversarial stage. In the author's research builds each layer caught errors the layer below missed and added errors only the next caught, and no layer's confidence predicted its accuracy (observed, not measured), so the defense is the chain.
+The research method scopes, searches, and grades sources in the drafting context; this skill seats the adversarial stage.
 
-1. Self-checks first. The drafting context runs its own checks before the gauntlet. The gauntlet runs after them, never instead of them, and without asking permission when the stakes test passes.
+1. Self-checks first, on the draft alone: recompute its arithmetic, compare its units, periods, and names, and list what each claim rests on. Leave the sources to the verifiers: your own read costs as much and is not independent. The gauntlet runs after the self-checks, never instead of them, and without asking permission when the stakes test passes.
 2. List the load-bearing claims, set the formation, write the ceiling. Split each claim into atomic facts that stand alone, one entity, figure, period, or definition each; a claim is verified only if every one of its facts is. Formation per the Formations table. A claim cluster is the claims that rest on the same source set. Write the ceiling in rounds or tokens before any verifier is seated.
-3. Seat the verifiers. They never see the drafting context's reasoning. They get the claims, where each came from, and this brief, nothing else. The brief tells them, before they look:
+3. Seat the verifiers. They never see the drafting context's reasoning. They get the claims, where each came from, and this brief, nothing else. Send one complete brief per seat, all seats at once. It tells them, before they look:
    - which claims the draft already labels unsourced or unverified, so a declared gap is not reported as a defect;
-   - which self-checks ran and what each found, so they re-run each one independently rather than trust it;
-   - which primary-data tools are available and how to load them. A verifier that does not know a tool exists reverts to web search and the kill tests weaken.
-4. Each verifier runs the kill tests, verbatim, on every claim it holds.
-   1. Answer the open question behind the claim (what was X in period Y) from your own search, then compare with the claim and search for the direct contradiction. Where a seat can be messaged twice, send the open questions first and the draft's values after.
+   - which self-checks ran and what each found, so they re-run each one independently;
+   - which primary-data tools are available and how to load them.
+4. Each verifier runs the kill tests, verbatim, on every claim it holds. One read of a source serves every claim and test that needs it. It reports a survivor in one line (label, quote, location) and a kill with its quote and the exact replacement wording, dependent claims recomputed.
+   1. Answer the open question behind the claim (what was X in period Y) from your own search, then compare with the claim and search for the direct contradiction. Put the open questions first in the brief and the draft's claims after them, in a file the verifier opens once its answers are written, or below a divider.
    2. Trace to the primary source and quote the passage that states the claim with the same metric, period, and unit. If the chain ends at an aggregator, or the source covers the topic without stating the claim, the claim is unverified.
    3. Recompute any number that can be recomputed. For on-chain figures, a direct contract or storage read at a stated block is the recompute path.
    4. Re-fetch every figure quoted from a live source and compare the figure, the source, and the as-of date against what the draft says.
    5. Check the date on every figure. Flag any figure older than its source's own publishing interval (a day for daily data, a quarter for a quarterly filing); where the source states none, flag the figure's age and say so.
    6. Label the survivors: verified (one tier A source, or two independent tier B), reported (a single tier B), unverified (everything else).
-5. Kills and survivals are asymmetric. A kill stands when its quote or primary-source trace matches the claim's entity, metric, period, and unit. The drafting context may contest a kill once with a counter-quote; a fresh verifier, given only the claim and both quotes, settles it. Survival requires the verifier to have run every test, not to have found nothing while skimming.
-6. Fix or relabel, re-verify the claims that changed and every claim that rests on one of them ([helpers.md](helpers.md) lists them from a claim map), stop. Unverified claims ship only labeled, with what would settle them. The step 2 ceiling and the unattended brake from reference mode step 6 apply unchanged.
-7. Say when it did not run. Where no isolated verifier can be seated, run the self-checks and state in the deliverable that no independent verification pass ran.
+5. Kills and survivals are asymmetric. A kill stands when its quote or primary-source trace matches the claim's entity, metric, period, and unit. The drafting context may contest a kill once with a counter-quote; a fresh verifier, given only the claim and both quotes, settles it. Survival requires every test run, not nothing found while skimming.
+6. Fix or relabel, re-verify the claims that changed and every claim that rests on one of them ([helpers.md](helpers.md) lists them from a claim map), stop. A replacement the verifier worded and quoted from the source, dependents included, is already verified if pasted unchanged. Send any other wording back to the seat that holds the source, or a fresh one if it cannot be messaged. If nothing is left to send, there is no second round. Unverified claims ship only labeled, with what would settle them. The step 2 ceiling and the unattended brake from reference mode step 6 apply unchanged.
+7. Where no isolated verifier can be seated, run the self-checks and the kill tests in the drafting context and state in the deliverable that no independent verification pass ran.
 8. Log the run as reference step 7 says, with the claim clusters in the areas field and the verifier trajectory last. If no isolated verifier was seated, record `not run` in the trajectory instead of implying independent verification passed.
 
 Source tiers the verifiers grade against:
@@ -155,7 +155,7 @@ Two outlets citing the same press release are one source. A figure a data tool p
 
 ## Portability
 
-In Claude Code, fan out with subagents or a workflow script, and use `/loop` to pace rounds. On any other agent, run each seat as a fresh context with only its brief; sequential works, shared context does not. Where only one model family can be spawned, say so in the log line.
+In Claude Code, fan out with subagents or a workflow script. On any other agent, run each seat as a fresh context with only its brief; sequential works, shared context does not. Where only one model family can be spawned, say so in the log line.
 
 ## Boundaries
 
@@ -165,9 +165,6 @@ In Claude Code, fan out with subagents or a workflow script, and use `/loop` to 
 | Rubric review at ship, such as [cold-read](https://github.com/EauDoon/cold-read) | The pass on a finished artifact against written criteria | Finished and shipping versus in flight. After a verification run, the at-ship check still belongs to the rubric review |
 | Data pull | Acquiring and reconciling numeric series | A number is pulled there; a claim built on numbers is verified here |
 | Design or deck skill | The design system, the argument spine | It is the reference; this drives the loop toward it |
-| Skill standard | The bar an instruction or skill is held to | It sets bars; this one chases one |
-| Model routing | Which model runs which seat | It routes seats; this decides the formation exists |
-| In-context self-check | Checking while drafting | Continuous and internal versus blind and isolated |
 
 ## Eval
 

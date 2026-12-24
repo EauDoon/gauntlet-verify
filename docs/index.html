@@ -321,9 +321,9 @@ labelButtons.forEach(b => b.addEventListener('click', () => {
 
 // Formations: seats in the scene follow the pick.
 const FORMATIONS = {
-  light: { seats: 2, names: ['Critic', 'Judge'], when: 'Default, whenever the stakes test fails.', ref: 'One isolated critic, and one judge once the critic\'s findings stop dropping.', ver: 'One isolated verifier for all claims.', cost: 'About 100k to 150k tokens, estimated, not a cap.' },
-  medium: { seats: 2, names: ['Critic', 'Calibrated judge'], when: 'The stakes test passes and the result reaches no one else.', ref: 'One isolated critic, and one judge every round, calibrated before round one.', ver: 'One isolated verifier per claim cluster, at most three.', cost: 'Unmeasured. Two smoke runs used about 655k and 362k subagent tokens.' },
-  full: { seats: 5, names: ['Critic', 'Judge', 'Judge', 'Builder', 'Builder'], when: 'The result reaches other people: public, a board, a client, a counterparty.', ref: 'A builder per area, one isolated critic, and a panel of 2 to 3 judges every round.', ver: 'One isolated verifier per claim cluster.', cost: 'About 325k subagent tokens per round, measured once in reference mode.' },
+  light: { seats: 2, names: ['Critic', 'Judge'], when: 'Default, whenever the stakes test fails.', ref: 'One isolated critic, one judge once the critic\'s findings stop dropping, then one last round of fixes.', ver: 'One isolated verifier for all claims.', cost: 'About 370k tokens, measured in reference mode, not a cap.' },
+  medium: { seats: 2, names: ['Critic', 'Calibrated judge'], when: 'The stakes test passes and the result reaches no one else.', ref: 'One isolated critic, and one judge every round, calibrated before round one.', ver: 'One isolated verifier per five claims, at most three.', cost: 'Unmeasured. Two smoke runs used about 655k and 362k subagent tokens.' },
+  full: { seats: 5, names: ['Critic', 'Judge', 'Judge', 'Builder', 'Builder'], when: 'The result reaches other people: public, a board, a client, a counterparty.', ref: 'A builder per area, one isolated critic, and a panel of 2 to 3 judges every round.', ver: 'One isolated verifier per five claims.', cost: 'About 325k subagent tokens per round in reference mode. About 290k in all to verify ten claims.' },
 };
 let formation = 'light';
 const seatcard = document.querySelector('.seatcard');

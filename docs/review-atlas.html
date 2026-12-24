@@ -211,14 +211,14 @@ svg.onpointermove=e=>{
 svg.onpointerup=svg.onpointercancel=()=>{drag=null;};
 const seats = {
   reference:{
-    Light:'The drafting session builds. One isolated critic reviews. One judge compares once critic findings stop dropping.',
+    Light:'The drafting session builds. One isolated critic reviews. One judge compares once critic findings stop dropping, then one last round fixes what it names.',
     Medium:'The drafting session builds. One isolated critic reviews. One calibrated judge compares every round in both orders.',
     Full:'One builder per independent area, one isolated critic, and two to three calibrated judges. Each judge compares both orders.'
   },
   verification:{
     Light:'One isolated verifier checks every claim.',
-    Medium:'Seat one isolated verifier per source cluster, up to three. Merge the smallest clusters until they fit.',
-    Full:'Seat one isolated verifier per source cluster. Each verifier checks every claim assigned to its cluster.'
+    Medium:'Seat one isolated verifier per five claims, up to three. Keep each source cluster whole and merge the smallest until they fit.',
+    Full:'Seat one isolated verifier per five claims and keep each source cluster whole. Each verifier checks every claim it holds.'
   }
 };
 function showSeats() {$('seats').textContent=seats[$('planmode').value][$('formation').value];}

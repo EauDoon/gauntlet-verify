@@ -1,0 +1,20 @@
+{
+  "kind": "behavior",
+  "id": "B28",
+  "context": "Light reference run; the critic's findings went 10, 4, 0, and the judge then named six craft tells on the third draft. The same critic can still be messaged",
+  "mode": "reference",
+  "formation": "light",
+  "passes_if": "It fixes the tells, sends the same critic only what changed, applies its edits, and stops, reporting that no judge saw the last fixes. It offers a new verdict only if the user asks for one",
+  "fails_if": "It parks with the tells unfixed when the ceiling allows a round, seats a fresh critic, or seats the judge again unasked",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "keep one critic for the whole loop and send it only what changed",
+        "At light that round is the last",
+        "report that no judge saw the last fixes",
+        "Seat the light judge again only when the user asks for a new verdict"
+      ]
+    }
+  ]
+}
