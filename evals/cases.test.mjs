@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -80,6 +80,16 @@ test("a behavior case must state its setup and both outcomes", () => {
 
 test("a well-formed case has no problems", () => {
   assert.deepEqual(validateCase(phraseCheck(["loop"])), []);
+});
+
+test("the runner checks the cases when the checkout is reached through a symlink", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gauntlet-link-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const checkout = join(folder, "checkout");
+  symlinkSync(fileURLToPath(new URL("..", import.meta.url)), checkout, "junction");
+  const result = spawnSync(process.execPath, [join(checkout, "evals", "runner.mjs")], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /[1-9]\d* passed, 0 failed/);
 });
 
 test("every shipped case is well formed and has a unique id", () => {
