@@ -59,10 +59,27 @@ All fact check runs, old and new, corrected all five planted errors.
 
 The verification rules are the same in all three copies, so both new fact check runs count.
 
+## Second check, tested later the same day
+
+The new skill trusts a correction that a verifier worded and quoted from the source, so a fact check can end after one round. A fresh verifier for every changed claim was put back and measured on the same fact check, in two forms.
+
+| Second check | Tokens | Tool calls | Seconds | Claims it reworded |
+|---|---|---|---|---|
+| Every kill test | 504k | 145 | 401 | 5 |
+| Every kill test | 454k | 90 | 338 | 3 |
+| No repeat of the contradiction search | 466k | 106 | 338 | 2 |
+| No repeat of the contradiction search | 474k | 97 | 370 | 2 |
+
+- **Cost.** On average it used 474k tokens and 362 seconds, against 291k and 174 without it. That is still half the tokens of the old skill, but no faster.
+- **What it caught.** Loose or too broad sentences, and no wrong figure. In all four runs a first verifier had worded one correction as 55% "at best" or "at most". That is the best overall accuracy, and one text type reached 57%. The fresh verifier fixed it each time.
+- **Blind verdicts.** The two results with every kill test were compared with old results, each pair twice: 1 new better, 2 no real difference, 1 old better, with 41.5 points on average against 42.0. The other form was not judged.
+
+It was left out, because the blind verdicts show no gain for the added cost.
+
 ## Limits
 
 - Two tasks, two new runs each, one model family. This shows direction, not a rate.
-- The new verification rule trusts a verifier's wording when it comes with a quote and is pasted unchanged. A verifier that misquotes its source would no longer be caught by a second round. No such case came up here.
+- The new verification rule trusts a verifier's wording when it comes with a quote and is pasted unchanged. A misquote or a loose sentence in that wording is no longer caught. One of the two new results shipped the loose "55% at best". Where every sentence must be exact, ask for a second round with a fresh verifier.
 - Judges inside the rewrite runs recognized uv, so their picks were weak evidence. The skill reads their craft tells, not their picks.
 - Medium formation now follows the same five claims rule. It was not run.
 - After the last run, the cost column was filled in and two sentences about the light judge were reworded to agree with each other.
