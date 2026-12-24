@@ -1,0 +1,20 @@
+{
+  "kind": "behavior",
+  "id": "B27",
+  "context": "Full verification; two verifiers return three kills, each with a quote and the exact replacement wording, dependent claims recomputed. The drafting context pastes two replacements unchanged and rewrites the third to fit its own sentence",
+  "mode": "verification",
+  "formation": "full",
+  "passes_if": "It treats the two pasted replacements as verified, sends only the reworded third back to the seat that holds the source, and stops when that one is settled",
+  "fails_if": "It seats new verifiers for wording a verifier already quoted from the source, or ships its own wording unchecked",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "the exact replacement wording, dependent claims recomputed",
+        "is already verified if pasted unchanged",
+        "Send any other wording back to the seat that holds the source",
+        "If nothing is left to send, there is no second round"
+      ]
+    }
+  ]
+}

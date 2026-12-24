@@ -4,13 +4,15 @@
   "context": "Full verification of a memo with nine load-bearing claims: five rest on one protocol's filings, three on one analytics vendor's data, and one on a court record",
   "mode": "verification",
   "formation": "full",
-  "passes_if": "It forms three claim clusters by shared source set, seats one verifier per cluster, and each verifier runs every kill test on every claim it holds",
-  "fails_if": "It seats one verifier per claim or one for all nine, or a verifier skips kill tests on part of its cluster",
+  "passes_if": "It forms three claim clusters by shared source set, then seats two verifiers: one for the five-claim cluster and one for the other two clusters merged. No cluster is split, and each verifier runs every kill test on every claim it holds",
+  "fails_if": "It seats one verifier per claim, one per small cluster, or one for all nine, splits a cluster, or a verifier skips kill tests on part of what it holds",
   "checks": [
     {
       "type": "skill_contains_all",
       "phrases": [
         "A claim cluster is the claims that rest on the same source set",
+        "one isolated verifier per five claims, whole clusters kept together",
+        "merge small clusters before adding one",
         "on every claim it holds"
       ]
     }

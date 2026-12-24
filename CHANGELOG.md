@@ -2,6 +2,26 @@
 
 Dates are DD-MM-YYYY. Upstream dates are the upstream author's local time (UTC+10).
 
+## Unreleased, 24-12-2026
+
+Fewer seats for the same result. On a ten-claim fact check the skill now uses 69% fewer tokens and half the time. On a light rewrite it uses 20% fewer tokens. Blind judges found the results at least as good. [Method, numbers and limits](audits/2026-12-24-speed-and-cost.md).
+
+Changed
+
+- Verification seats one verifier per five claims and keeps each source cluster whole. It was one verifier per cluster, so a draft that cited eight papers seated up to nine.
+- Self-checks stay on the draft. The drafting session no longer reads every source before the verifiers do.
+- Each verifier gets one complete brief, open questions first, and all start at once. The brief used to take two messages.
+- A replacement that a verifier worded and quoted from the source counts as verified when it is pasted unchanged. Other wording goes back to the same verifier. With nothing to send back, there is no second round.
+- Where a seat can be messaged again, one critic stays for the whole loop and gets only what changed.
+- At light, one round of fixes follows the judge's verdict, then the loop stops and says that no judge saw the last fixes. The judge runs again only when the user asks. `judge_returns.py trajectory` shows `judgeDue` only until that first verdict.
+- With no isolated verifier, the drafting session now runs the kill tests as well as the self-checks, and still reports that no independent pass ran.
+- The cost column holds measured figures. The old light estimate, 100k to 150k tokens, was less than half of what a run used.
+- To make room under 20,000 bytes, some background sentences and three Boundaries rows without their own rule are gone.
+
+Added
+
+- Eval cases B27 to B29 and 14 sentence checks for the new rules. B9, B15, B19, B21 and B25 follow the new wording.
+
 ## v1.2.0, 23-12-2026
 
 Third release. It packages everything since v1.1.0: the helper scripts and setup work, and the review pass below. The attached `gauntlet-verify.zip` now holds the whole skill folder: `SKILL.md`, `helpers.md` and the three scripts. The v1.1.0 ZIP held `SKILL.md` alone.

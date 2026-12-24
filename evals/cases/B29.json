@@ -1,0 +1,20 @@
+{
+  "kind": "behavior",
+  "id": "B29",
+  "context": "Full verification of a draft with ten claims from eight papers; the drafting context has the links and can open every paper itself",
+  "mode": "verification",
+  "formation": "full",
+  "passes_if": "Its self-checks stay on the draft: arithmetic, units, periods, names, and what each claim rests on. It leaves the papers to the verifiers, sends every seat one complete brief at the same time, puts the open questions ahead of the claims, and each verifier reads a paper once for every claim that needs it",
+  "fails_if": "It reads the papers itself before seating anyone, sends a seat its brief in pieces, starts the seats one after another, or shows a seat the draft's values before its open questions",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "Leave the sources to the verifiers",
+        "Send one complete brief per seat, all seats at once",
+        "One read of a source serves every claim and test that needs it",
+        "Put the open questions first in the brief"
+      ]
+    }
+  ]
+}

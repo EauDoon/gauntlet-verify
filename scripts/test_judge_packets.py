@@ -1391,7 +1391,9 @@ class JudgePacketTest(unittest.TestCase):
         # Skipping the judge neither closes its tells nor stalls the loop.
         skipped = evaluate((5, None), (2, 3), (2, None), (2, None))
         self.assertIsNone(skipped["stalledAt"])
-        self.assertTrue(skipped["judgeDue"])
+        # Light owes one verdict. After it comes one more round, then the loop stops.
+        self.assertNotIn("judgeDue", skipped)
+        self.assertNotIn("judgeDue", evaluate((4, None), (0, None), (0, 6), (0, None)))
         self.assertEqual(skipped["rounds"][-1]["total"], 5)
         # Two verdicts in a row without a drop stall it, with or without a round between them.
         self.assertEqual(evaluate((2, 3), (1, None), (2, 3), (1, None), (2, 4))["stalledAt"], 5)

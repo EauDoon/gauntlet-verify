@@ -83,7 +83,7 @@ Keep one row per round in `rounds.json`. Use `null` for `craft` when no judge ra
 python3 judge_returns.py trajectory "$WORK/rounds.json" --max-rounds 5
 ```
 
-`stalledAt` is the round where the loop is finished; only judged rounds count toward it. `judgeDue` is for light, where the judge waits for the critic. It appears when the latest round is unjudged and the critic's findings have stopped dropping. Seat the judge on that draft, a round ceiling included, and put its craft tells in place of the `null`. It stays silent once a token ceiling stops the loop. `bestSnapshots` is the candidate at a stall or the ceiling. A tell counts as open until a later verdict drops it, so an unjudged draft keeps the last verdict's tells, and drafts before the first verdict get that verdict's. On Done, the judged snapshot is the candidate instead.
+`stalledAt` is the round where the loop is finished; only judged rounds count toward it. `judgeDue` is for light, where one judge waits for the critic. It appears when no judge has run and the critic's findings have stopped dropping. Seat the judge on that draft, a round ceiling included, and put its craft tells in place of the `null`. It stays silent after that verdict, because light runs one more round and stops, and once a token ceiling stops the loop. `bestSnapshots` is the candidate at a stall or the ceiling. A tell counts as open until a later verdict drops it, so an unjudged draft keeps the last verdict's tells, and drafts before the first verdict get that verdict's. On Done, the judged snapshot is the candidate instead.
 
 ## Claims to re-verify after a correction
 

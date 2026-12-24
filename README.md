@@ -392,7 +392,7 @@ Run `python3 judge_returns.py trajectory rounds.json`. Each `total` adds open cr
 
 A loop stalls after two verdicts in a row with no drop, each compared with the verdict before it. An unjudged round cannot stall it. Here that happens at round 4, so `stalledAt` is 4. Snapshots two and three tie for fewest issues. Both appear in `bestSnapshots` for a parked review. Any rows after the first stall stay visible but are excluded from that choice.
 
-At light the judge waits for the critic. If the latest round is unjudged, `judgeDue` appears when critic findings hold or rise, or reach zero after round one. It can appear at a round ceiling, because a verdict on the latest draft finishes that round. It does not appear once a token ceiling stops the loop. Medium and full owe a verdict every round. Seat the judge on that draft and replace the `null` in its row with the number of craft tells it names.
+At light one judge waits for the critic. Until it has run, `judgeDue` appears when critic findings hold or rise, or reach zero after round one. It can appear at a round ceiling, because a verdict on the latest draft finishes that round. It does not appear once a token ceiling stops the loop, or after the verdict, because light then fixes the craft tells, has the critic recheck them, and stops. Medium and full owe a verdict every round. Seat the judge on that draft and replace the `null` in its row with the number of craft tells it names.
 
 The helper cannot infer craft tells or a Done verdict from picks. On Done use the judged snapshot. Keep the original ceiling and other stopping rules in force.
 
@@ -411,7 +411,7 @@ With either ceiling you can start with an empty array. The helper checks the ini
 
 ## Verification mode
 
-After the draft's own checks, independent reviewers look for contrary evidence, trace claims to the original source, redo calculations, and check live figures and dates. They recheck corrections and the conclusions that depend on them. If isolation is unavailable, the result says that only a self-check ran.
+After the draft's own checks, independent reviewers look for contrary evidence, trace claims to the original source, redo calculations, and check live figures and dates. One reviewer takes about five claims, because starting a reviewer costs more than checking a few. A correction that a reviewer worded and quoted from the source is final if you paste it unchanged. Any other correction goes back for a recheck, with the conclusions that depend on it. If isolation is unavailable, the result says that only a self-check ran.
 
 ```mermaid
 flowchart LR
@@ -518,6 +518,17 @@ An unknown ID or duplicate claim key stops the command without printing a partia
 ## Tested on 04-11-2026
 
 In a two-round comparison, a reviewer found five regressions after the first edit. In a separate fact check, reviewers caught two errors. The test environment blocked the primary sources, so every claim ended marked **unverified**. All measured runs used Claude models. [Test report](audits/2026-11-04-live-evals.md) · [Run log](logs/verification-runs.md)
+
+## Speed and cost, 24-12-2026
+
+Fresh judges compared the results of the old and new instructions without knowing which was which. On the fact check they found no difference. On the rewrite they preferred the new one in four of six readings and called two even.
+
+| Task | Tokens before | Tokens now | Seconds before | Seconds now |
+|---|---|---|---|---|
+| Fact check ten claims, full | 929k to 963k | 288k to 294k | 354 | 172 to 176 |
+| Rewrite an opening to match an example, light | 380k to 603k | 370k | 210 to 214 | 200 to 203 |
+
+Two or three runs a side on one model, so read this as a direction. [Method and limits](audits/2026-12-24-speed-and-cost.md)
 
 ## Evidence behind the rules
 
