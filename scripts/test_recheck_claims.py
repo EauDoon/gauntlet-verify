@@ -47,6 +47,41 @@ class RecheckTest(unittest.TestCase):
             self.assertNotEqual(subprocess.run([*args, "--deadline", *extra], capture_output=True).returncode, 0)
         self.assertNotEqual(subprocess.run([*args[:-1], "33", "--deadline", "8"], capture_output=True).returncode, 0)
 
+    def test_scoped_estimates_change_import_and_deadline_explanations(self):
+        graph, times, changes = [self.root / f"{key}.json" for key in ("claims", "times", "changes")]
+        graph.write_text(json.dumps({"A": [], "B": ["A"], "C": []}))
+        times.write_text(json.dumps({"A": 6, "B": 4}))
+        changes.write_text(json.dumps(["A", "A"]))
+        args = [sys.executable, self.script, graph, "--changed-file", changes,
+                "--workers", "2", "--minutes", times, "--scoped-minutes"]
+
+        def run(*extra, code=0):
+            result = subprocess.run([*args, *extra], text=True, capture_output=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+            return json.loads(result.stdout) if result.stdout else result.stderr
+
+        report = run("--stages", "--deadline", "9", "--explain-deadline",
+                     "--target", "B", "--target", "C", "--target-times")
+        self.assertEqual(report["deadlineEvidence"], {"criticalPath": ["A", "B"], "criticalMinutes": 10,
+                         "unavoidableDelayMinutes": 1, "workMinutes": 10, "minimumWorkersByVolume": 2,
+                         "capacityShortfallMinutes": 0})
+        self.assertEqual(report["targetTimes"], [{"target": "B", "finish": 10, "status": "scheduled"},
+                                                 {"target": "C", "finish": None, "status": "unaffected"}])
+        self.assertIn("C", run("--stages", "--changed", "C", code=1))
+        graph.write_text(json.dumps({"A": ["A"], "B": ["A"], "C": []}))
+        times.write_text("{}")
+        blocked = run("--diagnose", "--target", "B", "--target-times", code=2)
+        self.assertEqual(blocked["targetTimes"], [{"target": "B", "finish": None, "status": "blocked"}])
+        graph.write_text(json.dumps(dict.fromkeys("ABC", [])))
+        times.write_text(json.dumps(dict.fromkeys("ABC", 5)))
+        changes.write_text(json.dumps(["A", "B"]))
+        independent = run("--stages", "--changed", "C", "--deadline", "9", "--explain-deadline")
+        self.assertIsNone(independent["staffing"]["firstCountMeetingDeadline"])
+        self.assertEqual(independent["deadlineEvidence"]["unavoidableDelayMinutes"], 0)
+        self.assertEqual(independent["deadlineEvidence"]["workMinutes"], 15)
+        changes.write_text('["A", 42]')
+        self.assertIn("array", run("--stages", code=2))
+
     def test_duration_first_keeps_only_a_faster_timeline(self):
         claims = self.root / "claims.json"
         times = self.root / "durations.json"

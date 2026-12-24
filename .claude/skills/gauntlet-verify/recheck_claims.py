@@ -102,6 +102,31 @@ def timeline(claims, dependents, stages, workers, minutes, *, duration_first=Fal
     return checks
 
 
+def deadline_evidence(claims, timeline, deadline, workers):
+    """Separate dependency delay from a limit on the number of verifiers."""
+    earliest, parent = {}, {}
+    total = 0
+    for row in timeline:
+        name = row["claim"]
+        duration = row["finish"] - row["start"]
+        total += duration
+        prior = max((dep for dep in claims[name] if dep in earliest), key=earliest.get, default=None)
+        parent[name] = prior
+        earliest[name] = earliest.get(prior, 0) + duration
+    tip = max(earliest, key=earliest.get, default=None)
+    bound = earliest.get(tip, 0)
+    chain = []
+    while tip is not None:
+        chain.append(tip)
+        tip = parent[tip]
+    # Even an optimal assignment needs enough worker-minutes and must
+    # finish the longest chain. Passing both bounds does not prove fit.
+    return {"criticalPath": chain[::-1], "criticalMinutes": bound,
+            "unavoidableDelayMinutes": max(0, bound - deadline),
+            "workMinutes": total, "minimumWorkersByVolume": (total + deadline - 1) // deadline,
+            "capacityShortfallMinutes": max(0, total - workers * deadline)}
+
+
 def diagnose(claims, dependents, blocked):
     # Find strongly connected components in the unscheduled subgraph. Use
     # explicit stacks so a long chain after a cycle needs no recursion.
@@ -187,7 +212,8 @@ def explain_target(claims, affected, target, cycle_for):
 
 
 def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targets=(), workers=None,
-         explain=False, critical_first=False, compare_text=None, minutes=None, duration_first=False):
+         explain=False, critical_first=False, compare_text=None, minutes=None, duration_first=False,
+         scoped_minutes=False):
     if duration_first and minutes is None:
         raise ValueError("use --duration-first with --minutes")
     if minutes is not None and workers is None:
@@ -260,9 +286,20 @@ def plan(claims, changed, *, stages=False, previous=None, diagnostic=False, targ
             result["stages"] = ready
         if minutes is not None:
             durations = read_map(minutes)
-            checks = timeline(claims, dependents, ready, workers, durations)
+            timed_claims = claims
+            if scoped_minutes:
+                timed_claims = {name: claims[name] for stage in ready for name in stage}
+                if not isinstance(durations, dict) or not durations.keys() <= claims.keys():
+                    raise ValueError("use only known claim IDs in the minutes map")
+                missing = [name for name in timed_claims if name not in durations]
+                if missing:
+                    raise ValueError("missing minutes for runnable claims: " + ", ".join(missing))
+                if any(type(n) is not int or n <= 0 for n in durations.values()):
+                    raise ValueError("supply positive whole minutes for all estimates")
+                durations = {name: durations[name] for name in timed_claims}
+            checks = timeline(timed_claims, dependents, ready, workers, durations)
             if duration_first:
-                alternative = timeline(claims, dependents, ready, workers, durations, duration_first=True)
+                alternative = timeline(timed_claims, dependents, ready, workers, durations, duration_first=True)
                 original = max((task["finish"] for task in checks), default=0)
                 proposed = max((task["finish"] for task in alternative), default=0)
                 if proposed < original:
@@ -325,8 +362,30 @@ if __name__ == "__main__":
                       help="group independent rechecks, putting affected inputs before their conclusions")
     mode.add_argument("--diagnose", action="store_true",
                       help="show runnable stages, circular groups and waiting conclusions (exit 2 if blocked)")
+    parser.add_argument("--changed-file", action="append", type=Path, metavar="JSON",
+                        help="read a nonempty JSON list of corrected claim IDs, combined with --changed")
+    parser.add_argument("--scoped-minutes", action="store_true",
+                        help="require estimates only for runnable work in the selected scope")
+    parser.add_argument("--target-times", action="store_true",
+                        help="report each selected target's finish, unaffected or blocked status")
+    parser.add_argument("--explain-deadline", action="store_true",
+                        help="show the longest dependency chain and worker-minute constraints")
     args = parser.parse_args()
     try:
+        if args.changed_file:
+            if len(args.changed_file) != 1:
+                parser.error("supply --changed-file once")
+            supplied = read_map(args.changed_file[0])
+            if not isinstance(supplied, list) or not supplied or not all(
+                    isinstance(name, str) and name.strip() for name in supplied):
+                parser.error("supply a nonempty JSON array of claim IDs")
+            args.changed.extend(supplied)
+        if args.explain_deadline and not args.deadline:
+            parser.error("use --explain-deadline with --deadline")
+        if args.target_times and not (args.target and args.minutes):
+            parser.error("use --target-times with --target and --minutes")
+        if args.scoped_minutes and not args.minutes:
+            parser.error("use --scoped-minutes with --minutes")
         if not args.changed and not args.previous:
             parser.error("supply --changed or --previous")
         if args.previous and len(args.previous) != 1:
@@ -348,7 +407,8 @@ if __name__ == "__main__":
                         diagnostic=args.diagnose, targets=args.target, workers=count, explain=args.explain,
                         critical_first=args.critical_first,
                         compare_text=args.compare_text[0] if args.compare_text else None,
-                        minutes=args.minutes[0] if args.minutes else None, duration_first=args.duration_first)
+                        minutes=args.minutes[0] if args.minutes else None, duration_first=args.duration_first,
+                        scoped_minutes=args.scoped_minutes)
 
         workers = args.workers[0] if args.workers else None
         result = estimate(workers)
@@ -361,6 +421,17 @@ if __name__ == "__main__":
             first = next((n for n, finish in enumerate(finishes, 1) if finish <= deadline), None)
             result["staffing"] = {"deadlineMinutes": deadline, "finishMinutesByWorkerCount": finishes,
                                   "firstCountMeetingDeadline": first}
+            if args.explain_deadline:
+                result["deadlineEvidence"] = deadline_evidence(claims, result["timeline"], deadline, workers)
+        if args.target_times:
+            finishes = {row["claim"]: row["finish"] for row in result["timeline"]}
+            blocked = set(result.get("waiting", []))
+            for cycle in result.get("cycles", []):
+                blocked.update(cycle)
+            result["targetTimes"] = [
+                {"target": name, "finish": finishes.get(name),
+                 "status": "blocked" if name in blocked else "scheduled" if name in finishes else "unaffected"}
+                for name in result["targets"]]
         print(json.dumps(result, indent=2))
         if result.get("cycles"):
             parser.exit(2)
